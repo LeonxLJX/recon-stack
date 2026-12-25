@@ -1,0 +1,134 @@
+{
+  "faults_total": 8,
+  "faults_passed": 8,
+  "results": [
+    {
+      "number": 1,
+      "name": "duplicate_deposit",
+      "injected": "same deposit delivered 3 times",
+      "passed": true,
+      "detail": {
+        "journals_before": 0,
+        "journals_after": 1,
+        "entries": 2,
+        "alice_available": "35677.000000",
+        "chain_tx": "0xDUPDEP"
+      }
+    },
+    {
+      "number": 2,
+      "name": "out_of_order_replay",
+      "injected": "journal stream replayed in scrambled order",
+      "passed": true,
+      "detail": {
+        "delivered": 7,
+        "entries": 17,
+        "state_digest_equal": true,
+        "unbalanced_after_replay": [],
+        "seq": 17
+      }
+    },
+    {
+      "number": 3,
+      "name": "reorg_rollback",
+      "injected": "deposit reorged after being credited",
+      "passed": true,
+      "detail": {
+        "balance_before": "16185.000000",
+        "balance_after": "14985.000000",
+        "reversal_journal": "jrnl_bbe9bb6626131825",
+        "ticket": "tkt_2435eadbd3e60301"
+      }
+    },
+    {
+      "number": 4,
+      "name": "withdrawal_broadcast_without_booking",
+      "injected": "chain confirmed, local booking rolled back",
+      "passed": true,
+      "detail": {
+        "detected_diffs": [
+          {
+            "level": 2,
+            "kind": "single_sided",
+            "internal_ref": null,
+            "external_ref": "0xLEAKED",
+            "amount_delta": 250000000,
+            "currency": "USDT",
+            "detail": {
+              "why": "broadcast+confirmed on chain but never booked",
+              "withdrawal_state": "broadcast"
+            }
+          }
+        ],
+        "healed_after_supplement": true,
+        "withdrawal_id": "wd_f7d50d7ee46d103d"
+      }
+    },
+    {
+      "number": 5,
+      "name": "dangling_hold",
+      "injected": "hold with no matching trade, 2h old",
+      "passed": true,
+      "detail": {
+        "frozen_while_stuck": "300.000000",
+        "frozen_after_sweep": "0.000000",
+        "swept": [
+          {
+            "hold_id": "hold_74c2855026e84903",
+            "account_id": "acc_f40228840d0c293e",
+            "amount": 300000000,
+            "ticket_id": "tkt_9860a2b8a384e9c5",
+            "action": "released"
+          }
+        ],
+        "available_restored": true
+      }
+    },
+    {
+      "number": 6,
+      "name": "fee_dust",
+      "injected": "fee rounded 1 atomic unit low",
+      "passed": true,
+      "detail": {
+        "classified_as": [
+          "fee_dust"
+        ],
+        "delta": -1,
+        "threshold": 10,
+        "auto_write_off": true
+      }
+    },
+    {
+      "number": 7,
+      "name": "config_drift",
+      "injected": "trade booked at previous fee rate after a config rollover",
+      "passed": true,
+      "detail": {
+        "detected_kind": [
+          "amount_mismatch"
+        ],
+        "reclassified": "config_drift",
+        "booked_fee": 15000000,
+        "current_rate_bps": 25,
+        "historical_fee_would_be": 15000000,
+        "expected_fee_now": 37500000
+      }
+    },
+    {
+      "number": 8,
+      "name": "duplicate_withdrawal",
+      "injected": "same idempotency key submitted twice",
+      "passed": true,
+      "detail": {
+        "withdrawals": 1,
+        "chain_txs": 1,
+        "same_id": true,
+        "replay": true
+      }
+    }
+  ],
+  "balanced_after_all_faults": true,
+  "audit_chain_ok": true,
+  "audit_chain_msg": "ok",
+  "entry_seq": 33
+}

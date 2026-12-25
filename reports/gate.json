@@ -1,0 +1,20 @@
+{
+  "pass": true,
+  "checks": {
+    "macro_f1": {
+      "delta": 0.2036630667774687,
+      "threshold": -0.02,
+      "pass": true
+    },
+    "cost": {
+      "delta_pct": 0.0,
+      "threshold": 0.2,
+      "pass": true
+    },
+    "parse_ok_rate": {
+      "value": 1.0,
+      "threshold": 0.99,
+      "pass": true
+    }
+  }
+}

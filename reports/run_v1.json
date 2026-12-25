@@ -1,0 +1,180 @@
+{
+  "run_id": "run_9096435bdb543696",
+  "kind": "extraction",
+  "adapter": "v1_naive",
+  "dataset_hash": "2b774d633b5d5e848d46728e211df5b33a8890b11365b8b90bcbeadd10f6f741",
+  "env": {
+    "python": "3.13.16",
+    "platform": "Windows-11-10.0.26120-SP0",
+    "machine": "AMD64",
+    "git_commit": "nogit",
+    "cwd_timestamp": "2026-12-25T16:34:15+00:00"
+  },
+  "repeat": 3,
+  "seed": 7,
+  "metrics": {
+    "n": 500,
+    "field_macro_f1": 0.7739200933056914,
+    "field_macro_f1_ci": [
+      0.7395098039215685,
+      0.8030931538342507
+    ],
+    "doc_pass_rate": 0.356,
+    "doc_pass_rate_ci": [
+      0.314,
+      0.398
+    ],
+    "self_consistency": 1.0,
+    "all_repeats_correct": 0.356,
+    "refusal_rate": 0.0,
+    "parse_ok_rate": 1.0,
+    "latency_p50_ms": 0.03480000304989517,
+    "latency_p95_ms": 0.0794000006862916,
+    "tokens_per_sample": 127.074,
+    "cost_usd": 0.0,
+    "cost_note": "local deterministic adapters: no API spend"
+  },
+  "fields": {
+    "invoice_no": {
+      "precision": 0.8857142857142857,
+      "recall": 0.62,
+      "f1": 0.7294117647058823,
+      "exact": 310,
+      "partial": 0,
+      "golden": 500,
+      "predicted": 350
+    },
+    "issue_date": {
+      "precision": 1.0,
+      "recall": 0.7,
+      "f1": 0.8235294117647058,
+      "exact": 350,
+      "partial": 0,
+      "golden": 500,
+      "predicted": 350
+    },
+    "seller": {
+      "precision": 0.7885714285714286,
+      "recall": 0.552,
+      "f1": 0.6494117647058824,
+      "exact": 202,
+      "partial": 148,
+      "golden": 500,
+      "predicted": 350
+    },
+    "tax_id": {
+      "precision": 1.0,
+      "recall": 0.6428571428571429,
+      "f1": 0.782608695652174,
+      "exact": 270,
+      "partial": 0,
+      "golden": 420,
+      "predicted": 270
+    },
+    "currency": {
+      "precision": 0.7,
+      "recall": 0.7,
+      "f1": 0.7,
+      "exact": 350,
+      "partial": 0,
+      "golden": 500,
+      "predicted": 500
+    },
+    "total": {
+      "precision": 0.8857142857142857,
+      "recall": 0.62,
+      "f1": 0.7294117647058823,
+      "exact": 310,
+      "partial": 0,
+      "golden": 500,
+      "predicted": 350
+    },
+    "tax": {
+      "precision": 0.9121447028423773,
+      "recall": 0.706,
+      "f1": 0.7959413754227733,
+      "exact": 353,
+      "partial": 0,
+      "golden": 500,
+      "predicted": 387
+    },
+    "items": {
+      "precision": 1.0,
+      "recall": 0.7,
+      "f1": 0.8235294117647058,
+      "exact": 350,
+      "partial": 0,
+      "golden": 500,
+      "predicted": 350
+    },
+    "terms_days": {
+      "precision": 1.0,
+      "recall": 0.7,
+      "f1": 0.8235294117647058,
+      "exact": 350,
+      "partial": 0,
+      "golden": 500,
+      "predicted": 350
+    },
+    "due_date": {
+      "precision": 1.0,
+      "recall": 0.7,
+      "f1": 0.8235294117647058,
+      "exact": 350,
+      "partial": 0,
+      "golden": 500,
+      "predicted": 350
+    },
+    "bank_acct": {
+      "precision": 1.0,
+      "recall": 0.6428571428571429,
+      "f1": 0.782608695652174,
+      "exact": 270,
+      "partial": 0,
+      "golden": 420,
+      "predicted": 270
+    },
+    "memo": {
+      "precision": 1.0,
+      "recall": 0.7,
+      "f1": 0.8235294117647058,
+      "exact": 350,
+      "partial": 0,
+      "golden": 500,
+      "predicted": 350
+    }
+  },
+  "per_split": {
+    "adv": {
+      "n": 40,
+      "field_macro_f1": 0.8166666666666668,
+      "doc_pass_rate": 0.0,
+      "refusal_rate": 0.0
+    },
+    "easy": {
+      "n": 200,
+      "field_macro_f1": 0.9814583333333333,
+      "doc_pass_rate": 0.555,
+      "refusal_rate": 0.0
+    },
+    "edge": {
+      "n": 80,
+      "field_macro_f1": 0.9793749999999999,
+      "doc_pass_rate": 0.5875,
+      "refusal_rate": 0.0
+    },
+    "hard": {
+      "n": 150,
+      "field_macro_f1": 0.0026737967914438505,
+      "doc_pass_rate": 0.0,
+      "refusal_rate": 0.0
+    },
+    "long": {
+      "n": 30,
+      "field_macro_f1": 0.9861111111111112,
+      "doc_pass_rate": 0.6666666666666666,
+      "refusal_rate": 0.0
+    }
+  },
+  "generated_at": "2026-12-25T16:34:16+00:00"
+}

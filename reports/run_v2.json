@@ -1,0 +1,180 @@
+{
+  "run_id": "run_0a37dc61df345a51",
+  "kind": "extraction",
+  "adapter": "v2_normalized",
+  "dataset_hash": "2b774d633b5d5e848d46728e211df5b33a8890b11365b8b90bcbeadd10f6f741",
+  "env": {
+    "python": "3.13.16",
+    "platform": "Windows-11-10.0.26120-SP0",
+    "machine": "AMD64",
+    "git_commit": "nogit",
+    "cwd_timestamp": "2026-12-25T16:34:14+00:00"
+  },
+  "repeat": 3,
+  "seed": 7,
+  "metrics": {
+    "n": 500,
+    "field_macro_f1": 0.9775831600831602,
+    "field_macro_f1_ci": [
+      0.9607082467082467,
+      0.9927082467082466
+    ],
+    "doc_pass_rate": 0.754,
+    "doc_pass_rate_ci": [
+      0.714,
+      0.792
+    ],
+    "self_consistency": 1.0,
+    "all_repeats_correct": 0.754,
+    "refusal_rate": 0.076,
+    "parse_ok_rate": 1.0,
+    "latency_p50_ms": 0.18730000010691583,
+    "latency_p95_ms": 0.752499996451661,
+    "tokens_per_sample": 147.2065,
+    "cost_usd": 0.0,
+    "cost_note": "local deterministic adapters: no API spend"
+  },
+  "fields": {
+    "invoice_no": {
+      "precision": 1.0,
+      "recall": 1.0,
+      "f1": 1.0,
+      "exact": 500,
+      "partial": 0,
+      "golden": 500,
+      "predicted": 500
+    },
+    "issue_date": {
+      "precision": 1.0,
+      "recall": 0.924,
+      "f1": 0.9604989604989606,
+      "exact": 462,
+      "partial": 0,
+      "golden": 500,
+      "predicted": 462
+    },
+    "seller": {
+      "precision": 0.952,
+      "recall": 0.952,
+      "f1": 0.952,
+      "exact": 452,
+      "partial": 48,
+      "golden": 500,
+      "predicted": 500
+    },
+    "tax_id": {
+      "precision": 1.0,
+      "recall": 1.0,
+      "f1": 1.0,
+      "exact": 420,
+      "partial": 0,
+      "golden": 420,
+      "predicted": 420
+    },
+    "currency": {
+      "precision": 1.0,
+      "recall": 1.0,
+      "f1": 1.0,
+      "exact": 500,
+      "partial": 0,
+      "golden": 500,
+      "predicted": 500
+    },
+    "total": {
+      "precision": 0.926,
+      "recall": 0.926,
+      "f1": 0.926,
+      "exact": 463,
+      "partial": 0,
+      "golden": 500,
+      "predicted": 500
+    },
+    "tax": {
+      "precision": 0.932,
+      "recall": 0.932,
+      "f1": 0.932,
+      "exact": 466,
+      "partial": 0,
+      "golden": 500,
+      "predicted": 500
+    },
+    "items": {
+      "precision": 1.0,
+      "recall": 1.0,
+      "f1": 1.0,
+      "exact": 500,
+      "partial": 0,
+      "golden": 500,
+      "predicted": 500
+    },
+    "terms_days": {
+      "precision": 1.0,
+      "recall": 1.0,
+      "f1": 1.0,
+      "exact": 500,
+      "partial": 0,
+      "golden": 500,
+      "predicted": 500
+    },
+    "due_date": {
+      "precision": 1.0,
+      "recall": 0.924,
+      "f1": 0.9604989604989606,
+      "exact": 462,
+      "partial": 0,
+      "golden": 500,
+      "predicted": 462
+    },
+    "bank_acct": {
+      "precision": 1.0,
+      "recall": 1.0,
+      "f1": 1.0,
+      "exact": 420,
+      "partial": 0,
+      "golden": 420,
+      "predicted": 420
+    },
+    "memo": {
+      "precision": 1.0,
+      "recall": 1.0,
+      "f1": 1.0,
+      "exact": 500,
+      "partial": 0,
+      "golden": 500,
+      "predicted": 500
+    }
+  },
+  "per_split": {
+    "adv": {
+      "n": 40,
+      "field_macro_f1": 1.0,
+      "doc_pass_rate": 1.0,
+      "refusal_rate": 0.0
+    },
+    "easy": {
+      "n": 200,
+      "field_macro_f1": 1.0,
+      "doc_pass_rate": 1.0,
+      "refusal_rate": 0.0
+    },
+    "edge": {
+      "n": 80,
+      "field_macro_f1": 1.0,
+      "doc_pass_rate": 1.0,
+      "refusal_rate": 0.0
+    },
+    "hard": {
+      "n": 150,
+      "field_macro_f1": 0.9230491942324003,
+      "doc_pass_rate": 0.18,
+      "refusal_rate": 0.25333333333333335
+    },
+    "long": {
+      "n": 30,
+      "field_macro_f1": 1.0,
+      "doc_pass_rate": 1.0,
+      "refusal_rate": 0.0
+    }
+  },
+  "generated_at": "2026-12-25T16:34:15+00:00"
+}

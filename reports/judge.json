@@ -1,0 +1,6 @@
+{
+  "kappa": 0.0,
+  "n": 500,
+  "usable_as_gate": false,
+  "note": "human labels are SYNTHETIC demo labels; kappa validates the pipeline, not the judge"
+}

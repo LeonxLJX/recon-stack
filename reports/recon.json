@@ -1,0 +1,17 @@
+{
+  "run_id": "recon_1cf64a9cb095fffd",
+  "kind": "recon",
+  "level": 0,
+  "as_of": "2026-12-26T00:00:00+00:00",
+  "watermark": 15,
+  "result_hash": "e74b899fcb528902b444a2c7c640f6b5f166da030e378131badc3ba2d8e108d0",
+  "counts": {},
+  "diffs": [],
+  "idempotent_replay": false,
+  "idempotent": true,
+  "por": {
+    "verified": true,
+    "forged_rejected": true
+  },
+  "balanced": true
+}
