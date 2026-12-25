@@ -36,9 +36,13 @@ jobs:
         run: python scripts/chain_check.py --live
 
       - name: Alert rules exit non-zero on a critical condition
-        run: |
-          python scripts/watch.py --once --db data/absent.db --log reports/alerts-ci.jsonl; test $? -eq 1
         shell: bash
+        run: |
+          set +e
+          python scripts/watch.py --once --db data/absent.db --log reports/alerts-ci.jsonl
+          code=$?
+          echo "watch.py exit code: $code (expected 1)"
+          test "$code" -eq 1
 
       - name: Upload reports
         if: always()
