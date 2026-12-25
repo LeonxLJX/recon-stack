@@ -1,0 +1,36 @@
+{
+  "address": "34xp4vRoCGJym3xR7yCVPFHoCNxv4Twseo",
+  "source": {
+    "api": "https://blockstream.info/api",
+    "fetched_at": "2026-12-25T18:22:19+00:00",
+    "tip_height": 981585,
+    "tx_count": 150,
+    "confirmed_outputs": 139
+  },
+  "ingest": {
+    "booked": 139,
+    "credited": 139,
+    "pending": 0,
+    "total_sat": 1409663,
+    "total_btc": "0.01409663"
+  },
+  "clean_run": {
+    "l2_diffs": 0,
+    "l3_diffs": 0,
+    "ledger_balanced": true,
+    "audit_chain_ok": true
+  },
+  "injected_defect": {
+    "what": "one confirmed deposit booked 1 satoshi below the chain value",
+    "detected": true,
+    "diff_kind": "amount_mismatch",
+    "diff_delta": -1,
+    "l2_diffs_while_present": 1
+  },
+  "after_correction": {
+    "l2_diffs": 0,
+    "l3_diffs": 0
+  },
+  "honest_scope": "Chain side is 139 real outputs to one real exchange address, with real values and confirmation counts. The liability side is this repo's own double-entry book. Nothing here read a custodian or counterparty statement.",
+  "ok": true
+}

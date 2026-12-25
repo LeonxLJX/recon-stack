@@ -107,6 +107,54 @@ def evaluate(ledger, replica=None, chain_age_s: float | None = None, now: dateti
     return alerts
 
 
+class WebhookSink:
+    """Deliver critical alerts somewhere a human sees them.
+
+    Retries with backoff on transport errors and 5xx, gives up on 4xx (a bad
+    payload is not going to become good by resending it), and never raises into
+    the caller: an alerting failure must not take down the process it is watching.
+    """
+
+    def __init__(self, url: str, timeout: float = 5.0, retries: int = 3, backoff: float = 0.2):
+        self.url = url
+        self.timeout = timeout
+        self.retries = max(1, retries)
+        self.backoff = backoff
+        self.delivered = 0
+        self.failed = 0
+        self.attempts: list[dict] = []
+
+    def send(self, alerts: list[dict]) -> dict:
+        import time as _time
+        import urllib.error
+        import urllib.request
+
+        body = json.dumps({"alerts": alerts}, ensure_ascii=False).encode()
+        last = None
+        for attempt in range(1, self.retries + 1):
+            req = urllib.request.Request(self.url, data=body, method="POST",
+                                         headers={"Content-Type": "application/json"})
+            try:
+                with urllib.request.urlopen(req, timeout=self.timeout) as resp:
+                    status = resp.status
+                self.attempts.append({"attempt": attempt, "status": status})
+                self.delivered += len(alerts)
+                return {"ok": 200 <= status < 300, "status": status, "attempts": attempt}
+            except urllib.error.HTTPError as exc:
+                self.attempts.append({"attempt": attempt, "status": exc.code})
+                last = exc
+                if 400 <= exc.code < 500:
+                    break
+            except Exception as exc:  # noqa: BLE001 - transport trouble is retryable
+                self.attempts.append({"attempt": attempt, "status": None, "error": type(exc).__name__})
+                last = exc
+            if attempt < self.retries:
+                _time.sleep(self.backoff * (2 ** (attempt - 1)))
+        self.failed += len(alerts)
+        return {"ok": False, "status": self.attempts[-1]["status"] if self.attempts else None,
+                "attempts": len(self.attempts), "error": f"{type(last).__name__}: {last}" if last else None}
+
+
 def write_alerts(alerts: list[dict], path: str) -> None:
     os.makedirs(os.path.dirname(os.path.abspath(path)) or ".", exist_ok=True)
     with open(path, "a", encoding="utf-8", newline="\n") as fh:
@@ -114,4 +162,4 @@ def write_alerts(alerts: list[dict], path: str) -> None:
             fh.write(json.dumps({"ts": datetime.now(timezone.utc).isoformat(), **alert}, ensure_ascii=False) + "\n")
 
 
-__all__ = ["evaluate", "write_alerts", "CRITICAL", "WARNING", "INFO", "DEFAULTS"]
+__all__ = ["evaluate", "write_alerts", "WebhookSink", "CRITICAL", "WARNING", "INFO", "DEFAULTS"]

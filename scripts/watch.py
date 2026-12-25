@@ -29,6 +29,8 @@ def main() -> int:
         os.path.abspath(__file__))), "data", "ledger.db"))
     ap.add_argument("--interval", type=int, default=60)
     ap.add_argument("--once", action="store_true")
+    ap.add_argument("--webhook", default=os.environ.get("RECON_ALERT_WEBHOOK"),
+                    help="POST critical alerts here (Slack / Feishu / pager relay)")
     ap.add_argument("--log", default=os.path.join(os.path.dirname(os.path.dirname(
         os.path.abspath(__file__))), "reports", "alerts.jsonl"))
     args = ap.parse_args()
@@ -49,7 +51,11 @@ def main() -> int:
             print(f"[{alert['severity']}] {alert['rule']}: {alert['detail']}")
         if found:
             alert_rules.write_alerts(found, args.log)
-        worst = 1 if any(a["severity"] == alert_rules.CRITICAL for a in found) else 0
+        critical = [a for a in found if a["severity"] == alert_rules.CRITICAL]
+        if critical and args.webhook:
+            result = alert_rules.WebhookSink(args.webhook).send(critical)
+            print("  webhook delivered=%s attempts=%s" % (result["ok"], result.get("attempts")))
+        worst = 1 if critical else 0
         if args.once:
             return worst
         time.sleep(args.interval)

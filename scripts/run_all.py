@@ -94,7 +94,7 @@ def main() -> int:
           f"ghost entry survived kill: {dur['crash_mid_transaction']['ghost_entry_survived']}")
 
     print("[C] real chain: blockstream fixture -> ledger -> reorg rollback")
-    import subprocess
+    import subprocess  # noqa: F401 - used by the chain and flow subprocess checks
 
     chain_proc = subprocess.run([sys.executable, os.path.join(os.path.dirname(REPORTS), "scripts", "chain_check.py")],
                                 capture_output=True, text=True, encoding="utf-8", errors="replace")
@@ -103,6 +103,44 @@ def main() -> int:
         print("  " + line)
     if not chain_ok:
         print("  chain check failed:", (chain_proc.stderr or "").strip()[-400:])
+
+    print("[C] real counterparty flow: 139 real deposits to one real exchange address")
+    flow_proc = subprocess.run([sys.executable, os.path.join(os.path.dirname(REPORTS), "scripts",
+                                                             "real_flow_check.py")],
+                               capture_output=True, text=True, encoding="utf-8", errors="replace")
+    flow_ok = flow_proc.returncode == 0
+    flow_report = {}
+    try:
+        with open(os.path.join(REPORTS, "real_flow.json"), encoding="utf-8") as fh:
+            flow_report = json.load(fh)
+    except OSError:
+        pass
+    for line in (flow_proc.stdout or "").strip().splitlines():
+        print("  " + line)
+    if not flow_ok:
+        print("  real flow check failed:", (flow_proc.stderr or "").strip()[-400:])
+
+    print("[ops] fencing: one lease holder, stale holder refused")
+    from recon_stack.ops import fencing
+    lease_info = fencing.acquire(ledger, "primary-a", ttl_s=600)
+    stale_refused = False
+    try:
+        fencing.assert_writable(ledger, "replica-b")
+    except fencing.FencedOut:
+        stale_refused = True
+    with ledger.tx():
+        ledger.conn.execute("UPDATE lease SET expires_at = 0")
+    promoted = fencing.acquire(ledger, "replica-b", ttl_s=600)
+    old_refused = False
+    try:
+        fencing.assert_writable(ledger, "primary-a", lease_info["epoch"])
+    except fencing.FencedOut:
+        old_refused = True
+    print(f"  epoch {lease_info['epoch']} -> {promoted['epoch']}, second holder refused={stale_refused}, "
+          f"old primary refused after promotion={old_refused}")
+    write("fencing.json", json.dumps({"first_epoch": lease_info["epoch"], "promoted_epoch": promoted["epoch"],
+                                      "second_holder_refused": stale_refused,
+                                      "old_primary_refused": old_refused}, ensure_ascii=False, indent=2))
 
     print("[ops] migrations + alert rules on the faulted book")
     from recon_stack.ops import migrations
@@ -136,6 +174,10 @@ def main() -> int:
     print(f"  real chain check      {'PASS' if chain_ok else 'FAIL'}")
     print(f"  schema migrations     {'PASS' if mig_ok else 'FAIL'} (v{mig['current_version']})")
     print(f"  replication/failover  {'PASS' if fov['ok'] else 'FAIL'}")
+    print(f"  real flow (139 real)  {'PASS' if flow_ok else 'FAIL'} "
+          f"L2={flow_report.get('clean_run', {}).get('l2_diffs', '?')} "
+          f"planted_bug_found={flow_report.get('injected_defect', {}).get('detected', '?')}")
+    print(f"  fencing               {'PASS' if stale_refused and old_refused else 'FAIL'}")
     return 0
 
 

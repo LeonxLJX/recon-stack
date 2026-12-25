@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-12-25T17:39:38.177692+00:00",
+  "generated_at": "2026-12-25T18:27:46.064023+00:00",
   "host": {
     "platform": "win32",
     "python": "3.13.16",
@@ -7,13 +7,13 @@
   },
   "single_writer": {
     "journals": 2000,
-    "elapsed_s": 8.776,
-    "journals_per_s": 227.9,
-    "p50_ms": 4.206,
-    "p95_ms": 5.324,
-    "p99_ms": 12.934,
-    "max_ms": 19.195,
-    "mean_ms": 4.387,
+    "elapsed_s": 9.324,
+    "journals_per_s": 214.5,
+    "p50_ms": 4.459,
+    "p95_ms": 5.594,
+    "p99_ms": 13.513,
+    "max_ms": 22.916,
+    "mean_ms": 4.661,
     "integrity_ok": true,
     "unbalanced_journals": 0,
     "entry_seq": 4000
@@ -21,19 +21,44 @@
   "concurrent_writers": {
     "writers": 4,
     "per_writer": 250,
-    "wall_s": 4.483,
+    "wall_s": 4.974,
     "wrote": 1000,
     "errors": 0,
-    "journals_per_s": 223.1,
-    "p50_ms": 3.96,
-    "p95_ms": 5.44,
-    "p99_ms": 278.741,
-    "max_ms": 2121.003,
+    "journals_per_s": 201.1,
+    "p50_ms": 4.317,
+    "p95_ms": 5.172,
+    "p99_ms": 14.144,
+    "max_ms": 2426.462,
     "expected_journals": 1000,
     "db_journals": 1000,
     "integrity_ok": true,
     "unbalanced_journals": 0,
     "views_readable": true
+  },
+  "group_commit": {
+    "journals": 2000,
+    "batch_size": 250,
+    "elapsed_s": 0.119,
+    "journals_per_s": 16870.8,
+    "amortised_ms_per_journal": 0.0593,
+    "batch_latencies_ms": [],
+    "db_journals": 2000,
+    "integrity_ok": true,
+    "unbalanced_journals": 0,
+    "durable": true
+  },
+  "batch_crash": {
+    "committed_journals": 400,
+    "journals_from_killed_batch": 0,
+    "killed_mid_batch": 150,
+    "journals_after_reopen": 400,
+    "expected_after_reopen": 400,
+    "prefix_leaked": false,
+    "exit_code": 1,
+    "integrity_ok": true,
+    "unbalanced_journals": 0,
+    "stderr": "\\Doubao\\chats\\2026-12-26\\new-chat-1\\recon-stack\\scripts\\_crash_writer.py\", line 38, in main\n    open_bw.add(\"transfer\", f\"k{i}\", f\"k:{i}\", line(i))\n    ^^^^^^^\nNameError: name 'open_bw' is not defined",
+    "ok": true
   },
   "ok": true
 }

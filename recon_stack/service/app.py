@@ -68,11 +68,15 @@ class RateLimiter:
 
 
 class Auth:
-    def __init__(self, keys: dict[str, str], window_s: int = REPLAY_WINDOW_S):
+    def __init__(self, keys: dict[str, str], window_s: int = REPLAY_WINDOW_S,
+                 expiries: dict[str, float] | None = None):
         if not keys:
             raise ValueError("no API keys configured")
         self.keys = keys
         self.window_s = window_s
+        # key rotation: a key can be given an absolute expiry so it drops out of
+        # service without a deploy and without a "just remove it later" promise
+        self.expiries = expiries or {}
 
     def verify(self, headers: dict, method: str, path: str, body: bytes) -> str:
         key_id = headers.get("x-api-key")
@@ -83,6 +87,9 @@ class Auth:
         secret = self.keys.get(key_id)
         if not secret:
             raise AuthError("unknown key id")
+        expires = self.expiries.get(key_id)
+        if expires is not None and time.time() > float(expires):
+            raise AuthError("key expired")
         try:
             ts = int(timestamp)
         except ValueError as exc:
@@ -253,10 +260,25 @@ def make_handler(app: App):
     return Handler
 
 
-def serve(db_path: str, port: int = 8080, keys: dict[str, str] | None = None) -> ThreadingHTTPServer:
+def serve(db_path: str, port: int = 8080, keys: dict[str, str] | None = None,
+          certfile: str | None = None, keyfile: str | None = None,
+          expiries: dict[str, float] | None = None) -> ThreadingHTTPServer:
     keys = keys or {"client": os.environ.get("RECON_API_KEY") or "dev-secret"}
     app = App(db_path, keys)
+    if expiries:
+        app.auth.expiries = expiries
     server = ThreadingHTTPServer(("127.0.0.1", port), make_handler(app))
+    if certfile:
+        # TLS terminates here when the service is exposed beyond loopback
+        import ssl
+
+        context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+        context.minimum_version = ssl.TLSVersion.TLSv1_2
+        context.load_cert_chain(certfile, keyfile or certfile)
+        server.socket = context.wrap_socket(server.socket, server_side=True)
+        server.scheme = "https"  # type: ignore[attr-defined]
+    else:
+        server.scheme = "http"  # type: ignore[attr-defined]
     server.app = app  # type: ignore[attr-defined]
     return server
 
@@ -265,11 +287,13 @@ def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--db", default=":memory:")
     ap.add_argument("--port", type=int, default=8080)
+    ap.add_argument("--cert", default=os.environ.get("RECON_TLS_CERT"))
+    ap.add_argument("--key", default=os.environ.get("RECON_TLS_KEY"))
     args = ap.parse_args()
     if not os.environ.get("RECON_API_KEY"):
         print("warning: RECON_API_KEY unset, using the development secret", file=sys.stderr)
-    server = serve(args.db, args.port)
-    print(f"listening on http://127.0.0.1:{server.server_address[1]}")
+    server = serve(args.db, args.port, certfile=args.cert, keyfile=args.key)
+    print(f"listening on {server.scheme}://127.0.0.1:{server.server_address[1]}")  # type: ignore[attr-defined]
     try:
         server.serve_forever()
     except KeyboardInterrupt:

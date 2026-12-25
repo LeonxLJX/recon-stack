@@ -36,8 +36,8 @@
       "detail": {
         "balance_before": "16185.000000",
         "balance_after": "14985.000000",
-        "reversal_journal": "jrnl_cf1190b3d26759e5",
-        "ticket": "tkt_c6f1689caf070062"
+        "reversal_journal": "jrnl_921bedd7c976297f",
+        "ticket": "tkt_5af3b41aa195b0b1"
       }
     },
     {
@@ -61,7 +61,7 @@
           }
         ],
         "healed_after_supplement": true,
-        "withdrawal_id": "wd_cc1eb463c78226cc"
+        "withdrawal_id": "wd_a54dd27b0c21db4f"
       }
     },
     {
@@ -74,10 +74,10 @@
         "frozen_after_sweep": "0.000000",
         "swept": [
           {
-            "hold_id": "hold_e1d4dd02ab891800",
-            "account_id": "acc_e78bbfcbb8fb5ed1",
+            "hold_id": "hold_ec79cfd5363429fe",
+            "account_id": "acc_da0ac312ae8d7059",
             "amount": 300000000,
-            "ticket_id": "tkt_f17cdbee96346104",
+            "ticket_id": "tkt_9e9c3eb25b8a27d8",
             "action": "released"
           }
         ],

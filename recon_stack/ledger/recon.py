@@ -132,10 +132,15 @@ class Reconciler:
                                       {"why": "confirmed deposit not credited"}))
                     continue
                 if tx["credited_journal_id"]:
+                    # entries are append-only, so a repair is a *compensating* journal, not an
+                    # edit. Reconciliation has to net those in, or every corrected booking
+                    # would look permanently broken to the next run.
                     booked = self.ledger.scalar(
-                        "SELECT COALESCE(SUM(amount),0) FROM entry WHERE journal_id = ? AND direction='C'"
-                        " AND account_id IN (SELECT id FROM account WHERE type='user')",
-                        (tx["credited_journal_id"],),
+                        "SELECT COALESCE(SUM(e.amount),0) FROM entry e"
+                        " WHERE e.direction='C' AND e.account_id IN (SELECT id FROM account WHERE type='user')"
+                        " AND (e.journal_id = ? OR e.journal_id IN"
+                        "      (SELECT id FROM journal WHERE idem_key = ?))",
+                        (tx["credited_journal_id"], f"shortfall:{tx['tx_hash']}"),
                     )
                     if int(booked) != tx["amount"]:
                         diffs.append(Diff(2, "amount_mismatch", tx["credited_journal_id"], tx["tx_hash"],

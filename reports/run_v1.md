@@ -1,9 +1,9 @@
-# Run run_254d1f8c6d2af61a — extraction / adapter `v1_naive`
+# Run run_8de3770522804439 — extraction / adapter `v1_naive`
 
 ## Environment fingerprint (a number without this is a rumour)
 
 - python `3.13.16` on `Windows-11-10.0.26120-SP0`
-- git commit `1e5480a`
+- git commit `6282878`
 - dataset hash `2b774d633b5d5e84…`  (regenerate with `python -m recon_stack.evals.cli dataset`)
 - repeat = 3, seed = 7
 
@@ -17,7 +17,7 @@
 | all repeats correct | 35.6% | – | doc passes in all 3 repeats |
 | refusal rate | 0.0% | – | adapter abstained |
 | parse ok rate | 100.0% | – | schema-valid output |
-| latency p50 / p95 | 0.03 / 0.07 ms | – | measured wall clock |
+| latency p50 / p95 | 0.02 / 0.07 ms | – | measured wall clock |
 | tokens / sample | 127.1 | – | estimated (chars/4) |
 | cost | $0.0000 | – | local deterministic adapters: no API spend |
 

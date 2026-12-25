@@ -27,6 +27,9 @@ jobs:
       - name: Reproduce every reported number (offline fixtures only)
         run: python scripts/run_all.py
 
+      - name: Real counterparty flow (139 real deposits + planted 1-sat bug)
+        run: python scripts/real_flow_check.py
+
       - name: Throughput bench (must stay balanced, no lock errors)
         run: python scripts/bench.py --journals 500 --writers 4 --per-writer 100
 
