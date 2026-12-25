@@ -2,29 +2,12 @@
 
 import multiprocessing as mp
 import os
-import time
 import unittest
 
 from recon_stack.common import to_atomic
 from recon_stack.ledger.core import Ledger
 from recon_stack.ops import fencing
-
-
-def _race(args):
-    """Child: try to acquire the lease on a file database."""
-    path, holder, result_path = args
-    ledger = Ledger(path)
-    try:
-        with ledger.tx():
-            info = fencing.acquire(ledger, holder, ttl_s=120)
-        with open(result_path, "a", encoding="utf-8") as fh:
-            fh.write(f"{holder}:won:{info['epoch']}\n")
-    except fencing.FencedOut:
-        with open(result_path, "a", encoding="utf-8") as fh:
-            fh.write(f"{holder}:lost:0\n")
-    finally:
-        ledger.close()
-    return 0
+from recon_stack.ops.fencing_race import race_acquire
 
 
 class Lease(unittest.TestCase):
@@ -103,7 +86,7 @@ class Lease(unittest.TestCase):
         ledger.close()
         try:
             with mp.Pool(6) as pool:
-                pool.map(_race, [(db, f"w{i}", result) for i in range(6)])
+                pool.map(race_acquire, [(db, f"w{i}", result) for i in range(6)])
             with open(result, encoding="utf-8") as fh:
                 outcomes = [ln.strip().split(":") for ln in fh if ln.strip()]
             wins = [o for o in outcomes if o[1] == "won"]
