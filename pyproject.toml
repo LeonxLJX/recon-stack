@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "recon-stack"
-version = "0.4.0"
+version = "0.4.1"
 description = "Mini exchange ledger + three-level reconciliation + AI investigation agent + eval harness"
 readme = "README.md"
 requires-python = ">=3.11"

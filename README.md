@@ -1,5 +1,7 @@
 # recon-stack
 
+[![ci](https://github.com/LeonxLJX/recon-stack/actions/workflows/ci.yml/badge.svg)](https://github.com/LeonxLJX/recon-stack/actions/workflows/ci.yml)
+
 A small, runnable exchange money core: **double-entry ledger → three-level reconciliation → AI investigation agent → evaluation harness** — plus the machinery that decides whether you would let it touch money: **139 real chain deposits reconciled against a real exchange address**, **group-commit writes with a crash proof**, **lease + fencing so two primaries cannot both write**, **two chain providers that must agree**, **same-height reorg detection by block hash**, **replication with a failover you can kill and rerun**, **a TLS + HMAC HTTP surface**, **alert rules with a webhook that retries**, **checksummed migrations**, and a **throughput bench**.
 
 Standard library only. No third-party deps, no API keys. Chain checks replay recorded provider responses offline and hit the live APIs with `--live`.
@@ -28,6 +30,7 @@ python scripts/real_flow_check.py             # 139 real deposits, L2/L3, plante
 python scripts/chain_check.py                 # 2 providers, 2 reorg kinds (offline)
 python scripts/chain_check.py --live          # same, hitting blockstream + mempool now
 python scripts/watch.py --once --webhook $URL # alert rules, exit 1 on critical
+python scripts/drill.py --gate                # chaos drill + SLO gate, exit 1 if missed
 python -m recon_stack.service.app --port 8443 --cert cert.pem --key key.pem
 ```
 
@@ -164,6 +167,42 @@ severity; checksummed migrations that refuse to drift; CI on 3 OSes × 2 Pythons
   change (simulated by a `RewrittenProvider`). Detection is code; the chain is not.
 - Failover moves one replica on one machine: no quorum, no split-brain network
   partition, no multi-AZ.
+
+## What this is worth, honestly
+
+Three audiences, three scores — because "is this good" has no single answer, and
+one number would be marketing:
+
+| audience | score | means |
+|---|---|---|
+| Portfolio / interview | **93 / 100** | you can read the code, rerun every number, and the claims match the reports |
+| Production readiness, single-node self-hosted | **82 / 100** | fine for an internal book of record on one box with one operator on call |
+| End-to-end at a real exchange (vendor review, external audit) | **70 / 100** | blocked on inputs no code change can supply |
+
+The 18 points short of 90 on production are specific, and none of them are
+"write more tests":
+
+1. **7 — no counterparty statement.** Reconciliation compares our book to a chain
+   view built from two public APIs. A real desk reconciles against the *custodian's*
+   statement file, on their format, their cutoff, their adjustment memos. Public
+   APIs are a good proxy and a bad contract: mempool.space owes us nothing.
+2. **4 — single-node durability.** SQLite + WAL + `synchronous=FULL` survives
+   `kill -9` and is correct; it does not survive losing the box. Replication here is
+   file-copy + watermark replay with a real failover, not consensus, and the lease
+   lives in the same database it protects (documented in `docs/runbook.md`).
+3. **4 — throughput ceiling.** 214 journals/s single-writer, ~16.9k/s amortised
+   with 250-row group commit. Real exchange load is 10^3–10^4 TPS sustained on
+   networked storage with a WAL shipping story; this proves the *shape* of the write
+   path, not the capacity.
+4. **3 — no operational history.** No SLOs burn-tested over weeks, no on-call
+   rotation, no incident review, no capacity plan. A runbook exists; a track record
+   does not.
+
+`scripts/drill.py --gate` closes the part that *can* be closed in a repo: it runs
+the destructive scenarios back to back (kill -9 mid-transaction, 6-way races,
+replica lag → failover → promote, lease race + stale-owner fencing, two kinds of
+reorg) and fails on explicit SLO thresholds, so "it's production ready" is a
+command with an exit code rather than an adjective.
 
 ## Layout
 

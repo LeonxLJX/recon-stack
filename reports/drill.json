@@ -1,0 +1,159 @@
+{
+  "generated_at": "2026-12-26T02:41:19+0800",
+  "slo": {
+    "durable_after_kill9": true,
+    "replica_lag_journals": 0,
+    "replica_digest_equal": true,
+    "promoted_accepts_writes": true,
+    "fencing_single_winner": true,
+    "stale_owner_writes": 0,
+    "single_p99_ms": 60.0,
+    "group_journals_per_s": 3000.0
+  },
+  "scenarios": [
+    {
+      "scenario": "kill -9 mid-transaction + 6-way deposit/match race",
+      "ok": true,
+      "seconds": 1.67,
+      "detail": {
+        "single_credit": true,
+        "journals_for_deposit": 1,
+        "alice_usdt_net": 40500000000,
+        "expected_net": 40500000000,
+        "trades": 1,
+        "no_overfill": true,
+        "unbalanced_journals": 0,
+        "ghost_journal_survived": false,
+        "ghost_entry_survived": false,
+        "clean_after_kill": true,
+        "projection_rebuilt_matches": true,
+        "integrity": "ok",
+        "durable_after_kill9": true
+      }
+    },
+    {
+      "scenario": "replica lag -> failover -> promote",
+      "ok": true,
+      "seconds": 0.74,
+      "detail": {
+        "max_lag_seen_during_flood": 6,
+        "primary_exit_code": 9,
+        "final_lag": 0,
+        "digest_equal": true,
+        "promoted_ok": true,
+        "post_promotion_ok": true,
+        "post_promotion_balance": "123.021200",
+        "replica_lag_journals": 0,
+        "replica_digest_equal": true,
+        "promoted_accepts_writes": true
+      }
+    },
+    {
+      "scenario": "lease race: 1 winner, stale owner fenced out",
+      "ok": true,
+      "seconds": 0.41,
+      "detail": {
+        "writers": 6,
+        "winners": 1,
+        "epochs": [
+          1
+        ],
+        "stale_owner_blocked": true,
+        "fencing_single_winner": true,
+        "stale_owner_writes": 0
+      }
+    },
+    {
+      "scenario": "chain reorg: same-height rewrite + depth rollback",
+      "ok": true,
+      "seconds": 0.55,
+      "detail": {
+        "exit_code": 0,
+        "tail": [
+          "  9a90ce7a3af9bad7… 3000 sat, 1004 conf @ height 980575, hash 0000000000000000…",
+          "  credited once, balance 0.00003000 BTC, L2 diffs 0",
+          "  same-height reorg detected=1 balance 0.00000000 L2 diffs 0",
+          "  depth reorg detected=1 balance 0.00000000 L2 diffs 0",
+          "  wrote reports/chain_recon.json",
+          "  PASS"
+        ],
+        "stderr": ""
+      }
+    },
+    {
+      "scenario": "perf SLO from the last bench run",
+      "ok": true,
+      "seconds": 0.0,
+      "detail": {
+        "single_p99_ms": 13.513,
+        "group_journals_per_s": 16870.8,
+        "single_p99_under_slo": true,
+        "group_rate_over_slo": true
+      }
+    }
+  ],
+  "checks": [
+    {
+      "name": "kill9_leaves_no_ghost_rows",
+      "value": true,
+      "threshold": true
+    },
+    {
+      "name": "kill9_integrity_ok",
+      "value": true,
+      "threshold": true
+    },
+    {
+      "name": "six_way_deposit_single_credit",
+      "value": true,
+      "threshold": true
+    },
+    {
+      "name": "six_way_match_no_overfill",
+      "value": true,
+      "threshold": true
+    },
+    {
+      "name": "replica_lag_journals",
+      "value": 0,
+      "threshold": 0
+    },
+    {
+      "name": "replica_digest_equal",
+      "value": true,
+      "threshold": true
+    },
+    {
+      "name": "promoted_accepts_writes",
+      "value": true,
+      "threshold": true
+    },
+    {
+      "name": "fencing_single_winner",
+      "value": true,
+      "threshold": true
+    },
+    {
+      "name": "stale_owner_writes",
+      "value": 0,
+      "threshold": 0
+    },
+    {
+      "name": "reorg_scenario_exit_0",
+      "value": 0,
+      "threshold": 0
+    },
+    {
+      "name": "single_p99_ms",
+      "value": 13.513,
+      "threshold": 60.0
+    },
+    {
+      "name": "group_journals_per_s",
+      "value": 16870.8,
+      "threshold": 3000.0
+    }
+  ],
+  "failed": [],
+  "ok": true
+}
