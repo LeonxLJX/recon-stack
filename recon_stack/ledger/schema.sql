@@ -105,7 +105,18 @@ CREATE TABLE IF NOT EXISTS chain_tx (
   block_height   INTEGER,
   reorged        INTEGER NOT NULL DEFAULT 0,
   credited_journal_id TEXT,
-  ref_id         TEXT
+  ref_id         TEXT,
+  block_hash     TEXT,
+  provider       TEXT
+);
+-- what each provider said the chain looked like, kept forever: a same-height
+-- reorg is only visible by comparing this against what the provider says now
+CREATE TABLE IF NOT EXISTS block_seen (
+  height     INTEGER NOT NULL,
+  block_hash TEXT NOT NULL,
+  provider   TEXT NOT NULL,
+  seen_at    TEXT NOT NULL,
+  PRIMARY KEY (height, block_hash, provider)
 );
 CREATE INDEX IF NOT EXISTS chain_tx_hash ON chain_tx (tx_hash);
 

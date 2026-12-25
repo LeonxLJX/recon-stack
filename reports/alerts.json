@@ -1,0 +1,12 @@
+{
+  "alerts": [
+    {
+      "rule": "por_salt_default",
+      "severity": "warning",
+      "detail": {
+        "why": "RECON_POR_SALT unset: proof-of-reserve salt is the dev default"
+      }
+    }
+  ],
+  "critical": []
+}

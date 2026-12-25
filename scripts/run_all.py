@@ -101,6 +101,24 @@ def main() -> int:
     if not chain_ok:
         print("  chain check failed:", (chain_proc.stderr or "").strip()[-400:])
 
+    print("[ops] migrations + alert rules on the faulted book")
+    from recon_stack.ops import migrations
+    from recon_stack.ops import alerts as alert_rules
+    mig = migrations.migrate(ledger)
+    mig_ok = mig["up_to_date"] and migrations.verify(ledger)[0]
+    live = alert_rules.evaluate(ledger)
+    crit = [a["rule"] for a in live if a["severity"] == alert_rules.CRITICAL]
+    write("alerts.json", json.dumps({"alerts": live, "critical": crit}, ensure_ascii=False, indent=2))
+    print(f"  schema v{mig['current_version']} up_to_date={mig_ok}, "
+          f"{len(live)} alerts ({len(crit)} critical on a deliberately faulted book)")
+
+    print("[ops] replication + failover (primary killed with os._exit inside a txn)")
+    from recon_stack.ops.replication import run_failover_check
+    fov = run_failover_check(seed_journals=20, flooded=30, die_after=15)
+    write("failover.json", json.dumps(fov, ensure_ascii=False, indent=2))
+    print(f"  lag={fov['failover']['final_lag']} digest_equal={fov['failover']['digest_equal']} "
+          f"promoted={fov['failover']['promoted_checks']['ok']} PASS={fov['ok']}")
+
     write("metrics.txt", metrics.render())
     write("metrics.json", json.dumps(metrics.snapshot(), ensure_ascii=False, indent=2))
 
@@ -113,6 +131,8 @@ def main() -> int:
     print(f"  CI gate               {'PASS' if gate['pass'] else 'FAIL'}")
     print(f"  durability            {'PASS' if dur['all_passed'] else 'FAIL'}")
     print(f"  real chain check      {'PASS' if chain_ok else 'FAIL'}")
+    print(f"  schema migrations     {'PASS' if mig_ok else 'FAIL'} (v{mig['current_version']})")
+    print(f"  replication/failover  {'PASS' if fov['ok'] else 'FAIL'}")
     return 0
 
 

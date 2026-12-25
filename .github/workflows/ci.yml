@@ -1,0 +1,49 @@
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  test:
+    name: py${{ matrix.python }} / ${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+        python: ["3.10", "3.12"]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python }}
+
+      - name: Unit + integration tests
+        run: python -m unittest discover -s tests -v
+
+      - name: Reproduce every reported number (offline fixtures only)
+        run: python scripts/run_all.py
+
+      - name: Throughput bench (must stay balanced, no lock errors)
+        run: python scripts/bench.py --journals 500 --writers 4 --per-writer 100
+
+      - name: Chain consensus against the live providers
+        if: matrix.os == 'ubuntu-latest' && matrix.python == '3.12'
+        continue-on-error: true
+        run: python scripts/chain_check.py --live
+
+      - name: Alert rules exit non-zero on a critical condition
+        run: |
+          python scripts/watch.py --once --db data/absent.db --log reports/alerts-ci.jsonl; test $? -eq 1
+        shell: bash
+
+      - name: Upload reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: reports-${{ matrix.os }}-py${{ matrix.python }}
+          path: reports/
+          if-no-files-found: warn

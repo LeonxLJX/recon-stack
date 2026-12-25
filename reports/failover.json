@@ -1,0 +1,46 @@
+{
+  "bootstrap": {
+    "lag": 0,
+    "digest_equal": true
+  },
+  "during": {
+    "tail_samples": 8,
+    "max_lag_seen": 10,
+    "primary_exit_code": 9
+  },
+  "failover": {
+    "primary_died_with_exit_code": 9,
+    "final_lag": 0,
+    "digest_equal": true,
+    "promoted_checks": {
+      "balanced": true,
+      "audit_chain": true,
+      "integrity": {
+        "integrity": "ok",
+        "foreign_key_violations": 0,
+        "entry_max_seq": 72,
+        "entry_seq_counter": 72,
+        "counter_ahead_of_data": true,
+        "ok": true
+      },
+      "ok": true
+    },
+    "post_promotion_checks": {
+      "balanced": true,
+      "audit_chain": true,
+      "integrity": {
+        "integrity": "ok",
+        "foreign_key_violations": 0,
+        "entry_max_seq": 74,
+        "entry_seq_counter": 74,
+        "counter_ahead_of_data": true,
+        "ok": true
+      },
+      "ok": true
+    },
+    "post_promotion_balance": "123.021500",
+    "post_promotion_still_balanced": true,
+    "entry_seq": 74
+  },
+  "ok": true
+}

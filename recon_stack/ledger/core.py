@@ -33,11 +33,13 @@ class UnbalancedJournal(LedgerError):
 class Ledger:
     """Thin, explicit wrapper over SQLite. One writer, many readers."""
 
-    def __init__(self, path: str = ":memory:", busy_timeout_ms: int = BUSY_TIMEOUT_MS):
+    def __init__(self, path: str = ":memory:", busy_timeout_ms: int = BUSY_TIMEOUT_MS,
+                 check_same_thread: bool = True):
         self.path = path
         if path != ":memory:":
             os.makedirs(os.path.dirname(os.path.abspath(path)) or ".", exist_ok=True)
-        self.conn = sqlite3.connect(path, isolation_level=None, timeout=busy_timeout_ms / 1000.0)
+        self.conn = sqlite3.connect(path, isolation_level=None, timeout=busy_timeout_ms / 1000.0,
+                                    check_same_thread=check_same_thread)
         self.conn.row_factory = sqlite3.Row
         self.conn.execute("PRAGMA foreign_keys = ON")
         self.conn.execute(f"PRAGMA busy_timeout = {int(busy_timeout_ms)}")

@@ -1,0 +1,39 @@
+{
+  "generated_at": "2026-12-25T17:39:38.177692+00:00",
+  "host": {
+    "platform": "win32",
+    "python": "3.13.16",
+    "cpus": 16
+  },
+  "single_writer": {
+    "journals": 2000,
+    "elapsed_s": 8.776,
+    "journals_per_s": 227.9,
+    "p50_ms": 4.206,
+    "p95_ms": 5.324,
+    "p99_ms": 12.934,
+    "max_ms": 19.195,
+    "mean_ms": 4.387,
+    "integrity_ok": true,
+    "unbalanced_journals": 0,
+    "entry_seq": 4000
+  },
+  "concurrent_writers": {
+    "writers": 4,
+    "per_writer": 250,
+    "wall_s": 4.483,
+    "wrote": 1000,
+    "errors": 0,
+    "journals_per_s": 223.1,
+    "p50_ms": 3.96,
+    "p95_ms": 5.44,
+    "p99_ms": 278.741,
+    "max_ms": 2121.003,
+    "expected_journals": 1000,
+    "db_journals": 1000,
+    "integrity_ok": true,
+    "unbalanced_journals": 0,
+    "views_readable": true
+  },
+  "ok": true
+}

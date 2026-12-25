@@ -59,15 +59,18 @@ class TxView:
 
 
 class BlockstreamClient:
-    def __init__(self, offline: bool = False, timeout: float = 15.0, fixture_dir: Path | str | None = None):
+    def __init__(self, offline: bool = False, timeout: float = 15.0, fixture_dir: Path | str | None = None,
+                 api_base: str = API, name: str = "blockstream"):
         self.offline = offline
         self.timeout = timeout
         self.fixture_dir = Path(fixture_dir) if fixture_dir else FIXTURE_DIR
+        self.api_base = api_base.rstrip("/")
+        self.name = name
         self.calls: list[str] = []  # provenance: which endpoints were hit
 
     # ------------------------------------------------------------------ transport
     def _get(self, path: str) -> str:
-        url = f"{API}{path}"
+        url = f"{self.api_base}{path}"
         self.calls.append(url)
         req = urllib.request.Request(url, headers={"User-Agent": "recon-stack/0.2"})
         try:
@@ -105,6 +108,22 @@ class BlockstreamClient:
             tip = self.tip_height() if tip is None else tip
             source = f"live ({API})"
         return self.parse(raw, tip, source=source)
+
+    # ------------------------------------------------------------------ block hash
+    def get_block_hash(self, height: int) -> str:
+        """Block hash at a height. This is what makes a same-height reorg visible.
+
+        Tip height alone cannot detect it: a reorg that replaces a block without
+        changing the chain length leaves the tip identical, and only the hash
+        tells you the history moved under you.
+        """
+        if self.offline:
+            path = self.fixture_dir / f"block_{int(height)}.json"
+            if not path.exists():
+                raise ChainUnavailable(f"no block fixture at {path}")
+            self.calls.append(f"fixture:{path.name}")
+            return json.loads(path.read_text(encoding="utf-8"))["hash"]
+        return self._get(f"/block-height/{int(height)}").strip()
 
     # --------------------------------------------------------------------- parsing
     @staticmethod

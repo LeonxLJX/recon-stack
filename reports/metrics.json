@@ -1,9 +1,10 @@
 {
   "counters": {
-    "ledger_entry_posted_total": 5042.0,
-    "ledger_journal_posted_total{biz_type=\"deposit\"}": 607.0,
-    "ledger_journal_posted_total{biz_type=\"platform_funding\"}": 570.0,
+    "ledger_entry_posted_total": 5086.0,
+    "ledger_journal_posted_total{biz_type=\"deposit\"}": 608.0,
+    "ledger_journal_posted_total{biz_type=\"platform_funding\"}": 571.0,
     "ledger_journal_posted_total{biz_type=\"reorg_reversal\"}": 1.0,
+    "ledger_journal_posted_total{biz_type=\"seed\"}": 20.0,
     "ledger_journal_posted_total{biz_type=\"trade\"}": 424.0,
     "ledger_journal_posted_total{biz_type=\"withdrawal\"}": 318.0,
     "recon_runs_total{level=\"0\"}": 2.0,
@@ -15,34 +16,40 @@
   },
   "observations": {
     "ledger_post_seconds{biz_type=\"deposit\"}": {
-      "count": 607,
-      "p50": 0.00016009999671950936,
-      "p95": 0.00037259999953676015,
-      "max": 0.004249099998560268
+      "count": 608,
+      "p50": 0.00021359999664127827,
+      "p95": 0.00042050000047311187,
+      "max": 0.004806000004464295
     },
     "ledger_post_seconds{biz_type=\"platform_funding\"}": {
-      "count": 570,
-      "p50": 0.00027709999994840473,
-      "p95": 0.0007447000025422312,
-      "max": 0.004563800001051277
+      "count": 571,
+      "p50": 0.00033319999783998355,
+      "p95": 0.0007947000049171038,
+      "max": 0.0046274999986053444
     },
     "ledger_post_seconds{biz_type=\"reorg_reversal\"}": {
       "count": 1,
-      "p50": 0.0004112999959033914,
-      "p95": 0.0004112999959033914,
-      "max": 0.0004112999959033914
+      "p50": 0.00023960000544320792,
+      "p95": 0.00023960000544320792,
+      "max": 0.00023960000544320792
+    },
+    "ledger_post_seconds{biz_type=\"seed\"}": {
+      "count": 20,
+      "p50": 0.004023100002086721,
+      "p95": 0.0044422999999369495,
+      "max": 0.004588800002238713
     },
     "ledger_post_seconds{biz_type=\"trade\"}": {
       "count": 424,
-      "p50": 0.000229199999012053,
-      "p95": 0.0005032000044593588,
-      "max": 0.0009795000005397014
+      "p50": 0.00030469999910565093,
+      "p95": 0.0005627999998978339,
+      "max": 0.0012348999953246675
     },
     "ledger_post_seconds{biz_type=\"withdrawal\"}": {
       "count": 318,
-      "p50": 0.00019250000332249328,
-      "p95": 0.00037519999750657007,
-      "max": 0.0005268999957479537
+      "p50": 0.0002158999996026978,
+      "p95": 0.00044829999387729913,
+      "max": 0.0006414000017684884
     }
   }
 }

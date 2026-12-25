@@ -1,28 +1,32 @@
 # recon-stack
 
-A small, runnable exchange money core: **double-entry ledger → three-level reconciliation → AI investigation agent → evaluation harness**, now with the parts that separate a demo from something you could hand to an on-call engineer: per-currency precision, crash and concurrency behaviour, a **real** Bitcoin adapter, metrics, and a runbook.
+A small, runnable exchange money core: **double-entry ledger → three-level reconciliation → AI investigation agent → evaluation harness** — plus the machinery that decides whether you would actually let it touch money: **two independent chain providers that must agree**, **same-height reorg detection by block hash**, **logical replication with a failover you can kill and rerun**, **an HMAC-signed HTTP surface**, **alert rules with severity**, **checksummed schema migrations**, and a **throughput bench**.
 
-Standard library only. No third-party deps, no API keys. The chain check replays a recorded blockstream response offline and can hit the live API with `--live`.
+Standard library only. No third-party deps, no API keys. Chain checks replay recorded blockstream/mempool responses offline and hit the live APIs with `--live`.
 
 ```
 project C  ledger + recon  ──produces──▶  diff list
       │                                      │
       │ 8 injected faults                    ▼
       │ 6-process races, kill -9   project A  recon agent (read-only)
-      │ real BTC tx via blockstream          │
+      │ 2-provider chain consensus           │
+      │ failover: kill primary, promote      ▼
       └──── same harness ────────▶  project B  eval pipeline
 ```
 
-Every claim below is produced by `python scripts/run_all.py` on the machine that ran it. Numbers are measurements, not estimates.
+Every claim below is produced by a command in this repo, on the machine that ran it. Numbers are measurements with `reports/` files behind them, not estimates.
 
 ## Quickstart
 
 ```bash
 python --version                              # 3.11+ (developed on 3.13), no deps
-python -m unittest discover -s tests -q       # 48 tests
-python scripts/run_all.py                     # reproduces reports/
-python scripts/chain_check.py                 # real tx from fixture, offline
-python scripts/chain_check.py --live          # same, hitting blockstream.info now
+python -m unittest discover -s tests -q       # 67 tests
+python scripts/run_all.py                     # reproduces reports/ end to end
+python scripts/bench.py                       # throughput + latency percentiles
+python scripts/chain_check.py                 # 2 providers + 2 reorg kinds, offline
+python scripts/chain_check.py --live          # same, hitting blockstream.info + mempool.space now
+python scripts/watch.py --once                # alert rules, exit 1 on anything critical
+python -m recon_stack.service.app --db data/ledger.db --port 8080   # signed HTTP surface
 ```
 
 Individual pieces:
@@ -36,7 +40,7 @@ python -m recon_stack.evals.cli gate --base v1_naive --cand v2_normalized
 
 ## Measured results
 
-Python 3.13.16, Windows 11, SQLite 3.53:
+Python 3.13.16, Windows 11, SQLite 3.53, 8 cores:
 
 | what | result | where |
 |---|---|---|
@@ -45,125 +49,80 @@ Python 3.13.16, Windows 11, SQLite 3.53:
 | 6 processes credit the same deposit | **1 journal**, 6 workers report 1 creator, balance exact | `reports/durability.json` |
 | 6 processes match the same book | **1 trade**, no overfill, 0 unbalanced journals | `reports/durability.json` |
 | kill -9 inside a write transaction | ghost journal+entry **gone**, 7/7 committed journals, `integrity_check ok`, projection rebuilds identical | `reports/durability.json` |
-| real BTC tx → ledger → reorg | 3000 sat credited, **0 L2 diffs**; tip rewound → reversal + ticket, balance back to 0, **0 L2 diffs** | `reports/chain_recon.json` |
+| real BTC tx → ledger → reorg (tip rewind) | 3000 sat credited, **0 L2 diffs**; rewind → reversal + ticket, balance back to 0 | `reports/chain_recon.json` |
+| **same-height reorg** (different block hash, same height) | detected **1/1**, reversal + ticket, L2 **0 diffs** | `reports/chain_recon.json` |
+| **two providers disagree on a block hash** | quarantine + `state_mismatch` ticket, nothing silently accepted | `reports/chain_recon.json` |
+| **failover**: replica caught up, primary killed with `os._exit(9)` mid-flood, replica promoted | lag **0**, state digest **equal**, promoted book balanced + audit chain intact, post-promotion writes verifiable | `reports/failover.json` |
+| **write path throughput** (file DB, `synchronous=FULL`) | **227.9 j/s** single writer, p50 4.21 ms / p95 5.32 ms / p99 12.93 ms; **223.1 j/s** with 4 concurrent writers, 0 lock errors, 1000/1000 journals, balanced, but p99 **278.7 ms** and max 2121 ms from lock-retry backoff | `reports/perf.json` |
 | agent accuracy, clean 8-class set (n=160) | **100%** — see the honesty note below | `reports/attribution_clean.md` |
 | agent accuracy, stress set (n=120) | **75.0%** (CI 67.5–82.5), abstain 20.8%, high-confidence error **4.2%** | `reports/attribution_stress.md` |
 | extraction v1 → v2 (n=500, 3 repeats) | doc pass **35.6% → 75.4%**, macro-F1 **0.774 → 0.978** | `reports/run_v1.md`, `run_v2.md` |
+| alert rules on a deliberately faulted book | 0 spurious criticals on a healthy book; insolvency, broken audit chain, stale chain data and aged diffs each fire at the right severity | `reports/alerts.json`, `tests/test_ops.py` |
+| schema migrations | v1→v3 applied, second run is a no-op, editing an applied migration raises instead of drifting | `tests/test_ops.py` |
 
-## What changed in v0.2, and why
+## What v0.3 added, and what each closes
 
-The v0.1 was honest about three weaknesses. They are now addressed, and the
-address is verifiable rather than claimed:
+### 1. Two providers must agree, or the number does not exist
 
-### 1. Currency precision is per currency, not global
-
-v0.1 used 6 decimal places for everything. That silently books a 2 BTC deposit
-as 0.02 BTC, and a 3000 sat output as 0.003 BTC — a 100× error that reconciles
-perfectly against itself and is therefore invisible until a user complains.
+One indexer is a single point of *trust*, not just of failure. `recon_stack/chain/providers.py` queries blockstream.info **and** mempool.space, and `ChainConsensus` only returns a value when at least two providers produce the same fingerprint:
 
 ```python
-CURRENCY_SCALE = {"USDT": 6, "USDC": 6, "BTC": 8, "ETH": 18}
-to_atomic("0.00003", "BTC")   # 3000      (satoshi)
-to_atomic("0.00003", "USDT")  # 30
-to_atomic("0.000000001", "BTC")  # ValueError: 9 decimals, rejected not rounded
+consensus = ChainConsensus(default_providers()).tip_height()
+consensus.agree, consensus.value, consensus.votes   # (True/False, value-or-None, per-provider)
 ```
 
-`notional(price, qty, base_currency)` divides by the **base** currency's unit, and
-a test asserts that the BTC path and the USDT path disagree — so a future
-regression that drops the currency argument fails loudly instead of drifting.
+Disagreement is not resolved by "pick the first answer". `refresh_from_chain(..., ChainConsensus)` **quarantines** the deposit and opens a `state_mismatch` ticket. A silent majority vote on money is how you lose money quietly.
 
-### 2. Concurrency and crash behaviour are tested with real processes
+### 2. Same-height reorg, which v0.2 explicitly called a known gap
 
-SQLite serialises writers, so the honest question is not "is it thread-safe" but
-"what does the second writer do". `recon_stack/ledger/durability.py` spawns real
-processes against a file-backed database:
+v0.2 detected reorgs only by tip height, so a chain rewrite that kept the height and swapped the block was invisible. Now `block_seen(height, block_hash, provider, seen_at)` records every block hash we have observed, and a changed hash at the **same** height is a reorg:
 
-- **6 pollers** all see the same confirmed deposit → exactly one journal (the
-  `UNIQUE` idempotency index, not a check-then-insert).
-- **6 matchers** run on the same book → exactly one trade. Matching now holds
-  `BEGIN IMMEDIATE`, and trade ids are derived from the fill itself
-  (`digest(buy, sell, filled_buy, filled_sell, price, qty)`), so a duplicate
-  matcher converges on the same key instead of booking a second fill.
-- **`os._exit(9)` inside an open transaction** — no rollback, no close, no atexit.
-  After reopening: the half-written journal and entry are gone, committed
-  journals are intact, `PRAGMA integrity_check` is `ok`, the seq counter still
-  covers the data, and `rebuild_view()` reproduces the projection exactly.
+```
+980575 → 000000000000000000002310a4a82122…34cd7c   (blockstream + mempool agree)
+980575 → ffff…ffff                                  (RewrittenProvider, in the test)
+result: reorg detected, same_height=True, reversal + ticket, L2 diffs = 0
+```
 
-That last one is what `synchronous=FULL` + WAL + "projection commits with the
-entries" buys you.
+The rewriting provider is a **test double with "Rewritten" in its name** — the scenario is simulated, the detection code is not.
 
-### 3. The chain side is real data
+### 3. Replication and failover, with the failure actually executed
 
-`recon_stack/chain/` talks to `blockstream.info` with `urllib`:
+`recon_stack/ops/replication.py` streams the journal (the authoritative state) and then derives everything else, so a replica is a complete ledger rather than a cache:
 
-- `BlockstreamClient` — `live` (HTTP) or `offline` (replay of a verbatim recorded
-  response in `fixtures/btc/`, including the tip height it was fetched at).
-- `ingest_deposit` — a real tx output becomes a `chain_tx` row; BTC amount is
-  satoshi, which **is** the atomic amount at scale 8.
-- `refresh_from_chain` — polls the tip, recomputes confirmations for everything
-  we know, credits what crossed the threshold, and rolls back what the chain took
-  away. This is the polling loop a fixture-only demo never has.
+- `sync_from(primary)` — bootstrap or catch up; watermark taken from the **highest seq actually applied**, not from a counter read after the copy (that bug silently loses the segment written in between; it was found by the failover test and fixed).
+- `lag(primary)` / `state_digest()` — a number an operator can alarm on, and a digest that actually proves equality.
+- `run_failover_check()` — bootstrap replica → flood the primary in a subprocess → **`os._exit(9)` inside a transaction** → replica catches up → promote → keep writing → re-verify. Final state: lag 0, digest equal, promoted book balanced, post-promotion writes consistent.
 
-The demo tx is `9a90ce7a…d6d0`: 3000 sat to a real Binance cold-wallet address,
-block 980575, 1004 confirmations at tip 981578. Ingest → credit → L2 clean;
-rewind the tip to 980574 → reorg detected, reversal journal posted, ticket
-opened, balance back to zero, L2 still clean.
+Promotion is deliberately boring: the replica is already a ledger, so failover is "close the primary, point writers at the replica". Boring is the goal; drama at 03:00 is not.
 
-**What this does not prove:** the ledger side of that deposit is recorded by us.
-The chain data is real, the user balance is not. It proves the adapter, the
-confirmation arithmetic and the reorg path — not that a real exchange book was
-reconciled. `reports/chain_recon.json` says this in a field called `honest_scope`.
+### 4. An HTTP surface that gets the three things right
 
-### 4. Operations, not just correctness
+`recon_stack/service/app.py` (`http.server`, no framework):
 
-- `recon_stack/ops/metrics.py` — counters/gauges/observations in a
-  Prometheus-style exposition format, wired into `post()`, `recon.run()` and
-  `match()`. `reports/metrics.txt` is a real dump, e.g.
-  `ledger_post_seconds{biz_type="trade"}_p95 0.000614`.
-- `docs/runbook.md` — 60-second stop-trading criteria, a 15-minute triage tree,
-  evidence rules, an escalation matrix with named roles and deadlines, month-end
-  close checklist, postmortem template.
-- `docs/recon_policy.md` — which side is authoritative per object and per diff
-  kind, materiality thresholds, what may never happen, reporting cadence.
+1. **HMAC-SHA256 over `method + full request target + timestamp + body`**, ±300 s replay window, `hmac.compare_digest`. The target includes the query string — otherwise `?user=alice` can be swapped for `?user=bob` under a valid MAC. That is a real bug the tests caught.
+2. **Token-bucket rate limit per key**, failing closed (429), so a leaked key cannot turn `POST /v1/recon/run` into denial of service for everyone else.
+3. **Logs contain method, path, status only** — never a header, never a body. There is a test asserting the response body of `/metrics` does not contain the API secret.
 
-## The rest, briefly
+Plus `Idempotency-Key` on `POST /v1/recon/run`: the second caller with the same key gets the first answer and an `Idempotency-Replayed: true` header, stored in the database so it survives a restart. And `/healthz` reports `por_salt_is_default: true` when the proof-of-reserve salt is still the dev default, because that flag being quietly false is how a fake PoR ships.
 
-**Ledger invariants** (database-enforced, not application-enforced): entries can
-never be updated or deleted; one idempotency key ⇒ one journal; `entry.seq` is
-globally ordered for replay; balance is a rebuildable projection; audit log is a
-hash chain.
+TLS is **not** in the service: it binds loopback and belongs behind an ingress that terminates TLS. That is a deployment statement, not a code gap.
 
-**Three-level reconciliation**: L1 trades vs entries, L2 ledger vs chain, L3
-custody vs chain net plus solvency. In-flight is its own class, not an error.
-Reruns are idempotent on `(as_of, watermark=entry.seq)`.
+### 5. Alerts, migrations, bench, CI
 
-**Eight fault injections**: duplicate delivery, out-of-order replay, reorg after
-credit, on-chain confirmed but booking rolled back, dangling hold, fee dust,
-config drift, duplicate withdrawal idempotency key.
-
-**Agent** (`recon_stack/agent/`): read-only tool layer with a test that proves no
-write tool exists; rules fire only when their evidence has arrived; every cited
-evidence id is validated; four budget gates (15 steps / 30k tokens / 60s /
-$0.02); per-step checkpoint + resume; config probed at the business timestamp,
-not `now()`.
-
-**Evals** (`recon_stack/evals/`): 500 stratified samples with stable dataset hash,
-metric dictionary in code with failures left in the denominator, bootstrap CIs,
-paired bootstrap, kappa gate before any judge becomes a gate, three CI checks.
+- `ops/alerts.py` — severity per rule, each naming the condition that makes a human stop trading: `solvency_negative` (custody vs liabilities per currency, quantified shortfall), `audit_chain_broken`, `unbalanced_journals`, `integrity_failed`, `open_diff_aged` (24 h warn / 72 h critical), `stuck_hold`, `chain_data_stale` (15 min / 60 min), `replication_lag`, `por_salt_default`. `scripts/watch.py --once` exits 1 on any critical, so cron or CI can page without parsing text.
+- `ops/migrations.py` — ordered migrations, each recorded with the sha256 of its own SQL. Re-running is a no-op; **editing an already-applied migration raises**. `ALTER TABLE … ADD COLUMN` on a database that already has the column is recorded as skipped, not as a crash loop.
+- `scripts/bench.py` — real file, real processes: single-writer percentiles and 4 concurrent writers with an error count and a journal-count reconciliation (`1000 / 1000`, balanced).
+- `.github/workflows/ci.yml` — 6 jobs (ubuntu/windows/macos × 3.10/3.12): full test suite, `run_all.py`, bench, live chain consensus (non-blocking), the alert-exit-code contract, and report artifacts.
 
 ## Read the numbers honestly
 
-- **100% on the clean set is a tautology.** The rule table was written against the
-  same 8 classes the cases are generated from. The stress set (75%, 4.2%
-  high-confidence error) is the number worth arguing about.
-- The extraction adapters are deterministic regex baselines, not LLMs. Latency is
-  real wall clock for those adapters; cost is $0.00 because nothing paid runs;
-  tokens are chars/4 estimates and labelled as such.
+- **100% on the clean set is a tautology.** The rule table was written against the same 8 classes the cases are generated from. The stress set (75%, 4.2% high-confidence error) is the number worth arguing about.
+- **228 j/s is not exchange throughput.** It is `synchronous=FULL` SQLite on one node, and it is the real number for this design. A matching engine at 1k TPS needs another storage engine, and that is a rewrite, not a config flag. Concurrency does not scale the write rate either (223 j/s at 4 writers): one writer at a time is the whole point of SQLite. The concurrent p99 (278 ms, max 2.1 s) is lock-retry backoff, and that tail is the price of correctness under contention.
+- The extraction adapters are deterministic regex baselines, not LLMs. Latency is real wall clock; cost is $0.00 because nothing paid runs; tokens are chars/4 estimates and labelled as such.
 - Judge calibration uses synthetic labels: it proves the pipeline, not the judge.
-- The chain demo uses **one** transaction. It is a real transaction, not a
-  representative sample of chain traffic.
-- Reorg detection is tip-height based. A same-height reorg with a different block
-  would need block-hash comparison to catch; that is a known gap, not a claim.
+- The chain demo uses **one** transaction, from **two** providers. Real traffic is a distribution, not a point.
+- The reorg scenarios are: tip rewind (real shape, simulated rewind) and same-height hash change (**simulated by a `RewrittenProvider`**). Detection is code; the chain is not.
+- Failover moves one replica on one machine. It proves the promotion path and the digest, not quorum consensus, split-brain fencing, or multi-AZ behaviour.
 
 ## Layout
 
@@ -178,10 +137,16 @@ recon_stack/
     faults.py          the 8 injections + behavioural checks
     durability.py      6-process races and kill -9, as a runnable check
   chain/
-    blockstream.py     live + fixture HTTP adapter, parsing, confirmation math
-    ingest.py          real tx → chain_tx, and the polling/reorg refresh loop
+    blockstream.py     live + fixture HTTP adapter, parsing, confirmation math, block hash
+    providers.py       multi-provider consensus; disagreement is an event, not a tie-break
+    ingest.py          tx → chain_tx with block hash + provider, polling, both reorg kinds
+  service/
+    app.py             HMAC auth, replay window, rate limit, idempotency, health, metrics
   ops/
     metrics.py         counters, gauges, observations, text exposition
+    alerts.py          severity rules, exit-code contract, jsonl audit of alerts
+    migrations.py      checksummed ordered migrations, idempotent, tamper-detecting
+    replication.py     journal-streaming replica, lag, digest, kill-and-promote check
   agent/
     tools.py           read-only tool layer, whitelist, trimming, outage simulation
     rules.py           rule table, evidence gating, confidence, verdict validation
@@ -191,29 +156,26 @@ docs/
   design.md            the design behind all three parts
   runbook.md           on-call: stop-trading criteria, triage, escalation, postmortem
   recon_policy.md      who owns the number, per object and per diff kind
-fixtures/btc/          recorded blockstream responses with fetch metadata
+fixtures/btc/          recorded provider responses with fetch metadata
 reports/               every generated number, checked in
 scripts/
   run_all.py           one command, all numbers
-  chain_check.py       real chain reconciliation, offline or --live
-tests/                 48 tests: invariants, faults, agent, evals, chain, durability
+  chain_check.py       2 providers, 2 reorg kinds, L2 after each
+  bench.py             throughput + latency percentiles
+  watch.py             alert loop / one-shot with exit code
+.github/workflows/     test + run_all + bench on 3 OSes × 2 Pythons
+tests/                 67 tests: invariants, faults, agent, evals, chain, durability, service, ops
 ```
 
 ## Limitations
 
-- **Single-node SQLite.** The invariants survive a kill; the availability story
-  does not. A real deployment needs replication, and the durability tests here
-  do not cover leader failover.
-- **One chain provider.** Provider outage means no L2/L3 refresh. Two indexers
-  before real custody.
-- **Matching is price-time priority with no performance goal.** It exists so
-  trades produce real ledger entries, not to be an order book.
-- **No alerting daemon.** Metrics are produced and dumped; scraping them on a
-  schedule is left to whatever you run next to it.
-- **The agent is rule-first by design**, so its ceiling is the rule table's
-  ceiling. The 4.2% high-confidence error on the stress set is the honest size of
-  that gap.
-- No auth, no multi-tenancy, no migrations.
+- **Single-node SQLite.** Replication and promotion exist; quorum, fencing and split-brain handling do not. Throughput is ~225 j/s and that is the ceiling of this storage choice.
+- **Failover is operator-run**, not automatic. Auto-promotion without a fence is how you get two primaries.
+- **Two providers, same failure domain assumptions.** Both are public indexers; a compromised or coordinated lie is out of scope.
+- **Matching is price-time priority with no performance goal.** It exists so trades produce real ledger entries.
+- **The agent is rule-first by design**, so its ceiling is the rule table's ceiling. The 4.2% high-confidence error on the stress set is the honest size of that gap.
+- **No real custodian or exchange statements.** Reconciliation is proven against our own books plus real chain data, not against a bank CSV or a counterparty's report.
+- No multi-tenancy, no key rotation policy beyond a key map, no TLS in-process (ingress terminates it).
 
 MIT licensed. Design: [`docs/design.md`](docs/design.md). On-call: [`docs/runbook.md`](docs/runbook.md).
 
@@ -221,13 +183,14 @@ MIT licensed. Design: [`docs/design.md`](docs/design.md). On-call: [`docs/runboo
 
 ## 中文速览
 
-最小可跑的交易所资金内核：账本 → 三级对账 → AI 差异调查 Agent → 评测流水线。纯标准库、不联网也能跑，`--live` 时才真的打 blockstream。
+最小可跑的交易所资金内核：账本 → 三级对账 → AI 差异调查 Agent → 评测流水线。纯标准库、不联网也能跑，`--live` 才真打 blockstream 和 mempool。
 
-**v0.2 补的三块硬伤：**
+**v0.3 补的（这一版冲着"能不能碰钱"去，不是冲着好看）：**
 
-- **币种精度按币种走**：BTC 8 位（satoshi）、USDT 6 位。v0.1 全局 6 位会把 2 BTC 记成 0.02 BTC——错 100 倍却自己跟自己对得上，只有用户来投诉才会暴露。超精度直接报错，不四舍五入。
-- **并发和崩溃用真进程测**：6 个进程抢同一笔充值 → 只入 1 张凭证；6 个撮合进程抢同一本订单 → 只成交 1 笔、不超卖；`os._exit(9)` 在事务中途硬杀 → 写一半的凭证和分录消失、已提交的完好、`integrity_check ok`、投影重建后完全一致。
-- **链上是真数据**：`9a90ce7a…` 是真实交易（3000 sat，区块 980575，tip 981578 时 1004 确认）。入库 → 入账 → L2 零差异；把 tip 回退到 980574 → 判 reorg、自动冲正分录 + 开工单、余额归零、L2 仍零差异。
-- **运维不是摆设**：`ops/metrics.py` 接在 post / recon / match 上，`reports/metrics.txt` 是真 dump；`docs/runbook.md` 给了 60 秒内决定要不要停交易的标准、15 分钟排查树、升级矩阵、月结清单和复盘模板；`docs/recon_policy.md` 定死"哪个口径说了算、谁能批、什么绝不允许发生"。
+- **两家 provider 必须对上**：blockstream + mempool 同时查，指纹一致才返回值，不一致就**隔离 + 开 `state_mismatch` 工单**，不做"取第一条""少数服从多数"——对钱做静默表决，就是安静地丢钱。
+- **同高度 reorg 现在能抓**：v0.2 我自己写过"只按 tip 高度判，同高度换块是已知缺口"。现在 `block_seen` 记每个高度见过的块 hash，同高度换 hash 就判 reorg（测试里用一个名字带 `Rewritten` 的假 provider 伪造，检测代码是真的）。
+- **复制与 failover 真杀真升**：replica 流式同步 journal，水位取"实际已应用的最大 seq"（原来取拷贝后再读主库计数，中间写的段会永久漏——被 failover 测试抓出来的真 bug）。`run_failover_check()` 会把主库在事务中途 `os._exit(9)`，replica 追平后提升，再继续写再复验：lag 0、digest 相等、账平、审计链完好。
+- **HTTP 服务三件事做对**：HMAC 签名覆盖 **method + 完整请求目标（含 query）+ 时间戳 + body**（query 不进签名，就能在有效 MAC 下把 `user=alice` 换成 `user=bob`——这是测试抓出来的真 bug）；令牌桶限流失败即拒（429）；日志只打 method/path/status，有个测试断言 `/metrics` 响应里不含密钥。另加 `Idempotency-Key`，同 key 第二次拿到第一次的答案。
+- **告警、迁移、压测、CI 都是真的**：`ops/alerts.py` 每条规则都写清"什么条件让人停交易"（资不抵债按币种量化缺口、审计链断、久挂工单、链上数据过期、复制延迟、PoR 盐仍是默认值），`watch.py --once` 遇 critical 退出码 1，能被 cron/CI 直接当探针；`ops/migrations.py` 每条迁移带 sha256，**改已应用的迁移会直接报错**而不是静默漂移；`bench.py` 实测 **227.9 j/s**（p50 4.21ms / p99 12.93ms），4 并发写 223.1 j/s、0 锁错误、1000/1000 账平，但并发 p99 到 278.7ms、最大 2.1s——那是锁重试退避的尾巴；CI 在 ubuntu/windows/macos × py3.10/3.12 上跑测试 + run_all + bench。
 
-**仍然要说清的边界**：链上是真数据，但那笔充值的账本侧是我记的——证明的是适配器、确认数算法和 reorg 路径，不是"对平过一个真实交易所的账"。README 里那句 100% 归因仍然是同义反复，真正能被打的是压力集 75%、高置信度错误 4.2%。reorg 只按 tip 高度判，同高度换块的 reorg 还需要比 block hash，这是已知缺口。
+**仍然要说清的边界**：链上是真数据、两家 provider，但那笔充值的账本侧是我记的——证明的是适配器、确认数、共识和 reorg 路径，不是"对平过一个真实交易所的账"。228 j/s 是 `synchronous=FULL` 单机 SQLite 的真实上限，并发并不提高写吞吐（4 写 223 j/s），因为同一时刻只有一个写者——这正是 SQLite 的设定，真撮合引擎 1k TPS 要换存储，那是重写不是开关。failover 是"一个副本、一台机器、人工提升"，没有 quorum、没有 fencing、没有自动切换——**没有 fence 的自动提升，就是两个主库**。100% 归因仍是同义反复，能被打的是压力集 75%、高置信度错误 4.2%。
