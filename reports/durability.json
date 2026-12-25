@@ -1,0 +1,40 @@
+{
+  "workers": 6,
+  "concurrent_credit": {
+    "workers": 6,
+    "errors": [],
+    "workers_reporting_created": 1,
+    "journals_for_deposit": 1,
+    "alice_usdt_net": 40500000000,
+    "expected_net": 40500000000,
+    "single_credit": true
+  },
+  "concurrent_match": {
+    "workers": 6,
+    "errors": [],
+    "trades": 1,
+    "filled_total": 100000000,
+    "order_qty_total": 100000000,
+    "unbalanced_journals": 0,
+    "no_overfill": true
+  },
+  "crash_mid_transaction": {
+    "exit_code": 9,
+    "ghost_journal_survived": false,
+    "ghost_entry_survived": false,
+    "journals_committed": 7,
+    "journals_expected": 7,
+    "integrity": {
+      "integrity": "ok",
+      "foreign_key_violations": 0,
+      "entry_max_seq": 14,
+      "entry_seq_counter": 14,
+      "counter_ahead_of_data": true,
+      "ok": true
+    },
+    "unbalanced_journals": 0,
+    "projection_rebuilt_matches": true,
+    "clean_after_kill": true
+  },
+  "all_passed": true
+}

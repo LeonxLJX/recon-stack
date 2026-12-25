@@ -1,0 +1,48 @@
+{
+  "counters": {
+    "ledger_entry_posted_total": 5042.0,
+    "ledger_journal_posted_total{biz_type=\"deposit\"}": 607.0,
+    "ledger_journal_posted_total{biz_type=\"platform_funding\"}": 570.0,
+    "ledger_journal_posted_total{biz_type=\"reorg_reversal\"}": 1.0,
+    "ledger_journal_posted_total{biz_type=\"trade\"}": 424.0,
+    "ledger_journal_posted_total{biz_type=\"withdrawal\"}": 318.0,
+    "recon_runs_total{level=\"0\"}": 2.0,
+    "stuck_hold_released_total": 1.0,
+    "trades_settled_total{symbol=\"BTC/USDT\"}": 282.0
+  },
+  "gauges": {
+    "recon_last_diffs_total{level=\"0\"}": 0
+  },
+  "observations": {
+    "ledger_post_seconds{biz_type=\"deposit\"}": {
+      "count": 607,
+      "p50": 0.00016009999671950936,
+      "p95": 0.00037259999953676015,
+      "max": 0.004249099998560268
+    },
+    "ledger_post_seconds{biz_type=\"platform_funding\"}": {
+      "count": 570,
+      "p50": 0.00027709999994840473,
+      "p95": 0.0007447000025422312,
+      "max": 0.004563800001051277
+    },
+    "ledger_post_seconds{biz_type=\"reorg_reversal\"}": {
+      "count": 1,
+      "p50": 0.0004112999959033914,
+      "p95": 0.0004112999959033914,
+      "max": 0.0004112999959033914
+    },
+    "ledger_post_seconds{biz_type=\"trade\"}": {
+      "count": 424,
+      "p50": 0.000229199999012053,
+      "p95": 0.0005032000044593588,
+      "max": 0.0009795000005397014
+    },
+    "ledger_post_seconds{biz_type=\"withdrawal\"}": {
+      "count": 318,
+      "p50": 0.00019250000332249328,
+      "p95": 0.00037519999750657007,
+      "max": 0.0005268999957479537
+    }
+  }
+}

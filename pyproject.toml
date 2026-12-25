@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "recon-stack"
-version = "0.1.0"
+version = "0.2.0"
 description = "Mini exchange ledger + three-level reconciliation + AI investigation agent + eval harness"
 readme = "README.md"
 requires-python = ">=3.11"
@@ -15,7 +15,7 @@ dependencies = []
 recon-stack = "recon_stack.evals.cli:main"
 
 [tool.setuptools]
-packages = ["recon_stack", "recon_stack.ledger", "recon_stack.agent", "recon_stack.evals"]
+packages = ["recon_stack", "recon_stack.ledger", "recon_stack.agent", "recon_stack.evals", "recon_stack.chain", "recon_stack.ops"]
 
 [tool.setuptools.package-data]
 "recon_stack.ledger" = ["schema.sql"]

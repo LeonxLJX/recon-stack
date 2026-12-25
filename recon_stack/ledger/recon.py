@@ -16,6 +16,7 @@ import json
 from dataclasses import dataclass
 
 from ..common import digest, from_atomic, new_id, notional, now_iso, to_atomic
+from ..ops import metrics
 from .core import Ledger
 from .exchange import Exchange
 
@@ -70,10 +71,10 @@ class Reconciler:
                 diffs.append(Diff(1, "single_sided", trade["id"], None, trade["fee_atomic"], trade["symbol"].split("/")[1],
                                   {"why": "trade has no journal"}))
                 continue
-            quote = trade["symbol"].split("/")[1]
+            base, quote = trade["symbol"].split("/")
             cfg = self.ledger.config_at("fee_rate_bps", trade["ts"])
             cfg = int(cfg if cfg is not None else 10)
-            gross = notional(trade["price"], trade["qty"])
+            gross = notional(trade["price"], trade["qty"], base)
             expected_fee = gross * cfg // 10000
             delta = trade["fee_atomic"] - expected_fee
             if delta:
@@ -83,7 +84,7 @@ class Reconciler:
                 diffs.append(Diff(1, kind, trade["id"], j["id"], delta, quote,
                                   {"expected_fee": expected_fee, "booked_fee": trade["fee_atomic"],
                                    "fee_rate_bps": cfg, "threshold": threshold}))
-            gross = notional(trade["price"], trade["qty"])  # already computed above
+            gross = notional(trade["price"], trade["qty"], base)  # already computed above
             booked = self.ledger.scalar(
                 "SELECT COALESCE(SUM(amount),0) FROM entry WHERE journal_id = ? AND direction='D' AND currency = ?",
                 (j["id"], quote),
@@ -191,7 +192,7 @@ class Reconciler:
             chain_net = int(chain_net) + baseline
             if custody != int(chain_net):
                 diffs.append(Diff(3, "amount_mismatch", "treasury", "chain_net", custody - int(chain_net), ccy,
-                                  {"custody": from_atomic(custody), "chain_net": from_atomic(int(chain_net))}))
+                                  {"custody": from_atomic(custody, ccy), "chain_net": from_atomic(int(chain_net), ccy)}))
             liabilities = self.ledger.scalar(
                 "SELECT COALESCE(SUM(CASE WHEN e.direction='C' THEN e.amount ELSE -e.amount END),0)"
                 " FROM entry e JOIN account a ON a.id=e.account_id WHERE a.currency=? AND a.type='user'",
@@ -199,8 +200,8 @@ class Reconciler:
             )
             if int(liabilities) > custody:
                 diffs.append(Diff(3, "amount_mismatch", "solvency", "custody", int(liabilities) - custody, ccy,
-                                  {"user_liabilities": from_atomic(int(liabilities)),
-                                   "custody": from_atomic(int(hot)), "why": "insolvent on paper"}))
+                                  {"user_liabilities": from_atomic(int(liabilities), ccy),
+                                   "custody": from_atomic(int(hot), ccy), "why": "insolvent on paper"}))
         return diffs
 
     # ----------------------------------------------------------------- sweeper
@@ -208,6 +209,7 @@ class Reconciler:
         healed = []
         for h in self.ledger.dangling_holds(older_than_seconds, now_ts=as_of):
             self.ledger.release_hold(h["id"])
+            metrics.inc("stuck_hold_released_total")
             tid = self.exchange.open_ticket(2, "state_mismatch", internal_ref=h["id"], amount_delta=h["amount"],
                                             currency=h["currency"], state="auto_resolved",
                                             root_cause="state_mismatch",
@@ -233,6 +235,10 @@ class Reconciler:
         counts: dict[str, int] = {}
         for d in payload:
             counts[d["kind"]] = counts.get(d["kind"], 0) + 1
+        metrics.gauge("recon_last_diffs_total", len(payload), level=str(level))
+        for kind, n in counts.items():
+            metrics.gauge("recon_last_diffs_by_kind", n, level=str(level), kind=kind)
+        metrics.inc("recon_runs_total", level=str(level))
         if persist:
             existing = self.ledger.one(
                 "SELECT * FROM recon_run WHERE level = ? AND as_of = ? AND watermark_seq = ?",
@@ -242,7 +248,7 @@ class Reconciler:
                 return {"run_id": existing["id"], "kind": "recon", "level": level, "as_of": as_of,
                         "watermark": watermark, "result_hash": result_hash, "counts": counts,
                         "diffs": payload, "idempotent_replay": True}
-            with self.ledger.conn:
+            with self.ledger.tx():
                 self.ledger.conn.execute(
                     "INSERT INTO recon_run(id, level, as_of, watermark_seq, result_hash, counts, created_at)"
                     " VALUES (?,?,?,?,?,?,?)",
@@ -280,7 +286,7 @@ class Reconciler:
         leaf, net = rr["_index"][key]
         idx = rr["_leaves"].index(leaf)
         path = rr["_path"](rr["_leaves"], idx)
-        return {"ok": True, "user_id": user_id, "currency": currency, "balance": from_atomic(net),
+        return {"ok": True, "user_id": user_id, "currency": currency, "balance": from_atomic(net, currency),
                 "leaf": leaf, "path": path, "root": rr["root"]}
 
     def verify_proof(self, proof: dict, salt: str = "demo-salt") -> bool:
@@ -290,7 +296,7 @@ class Reconciler:
     def verify_forged(self, user_id: str, currency: str, fake_balance: str, salt: str = "demo-salt") -> bool:
         """A forged balance must fail verification against the published root."""
         rr = self.reserve_root(salt=salt)
-        forged_leaf = hashlib.sha256(f"{user_id}:{currency}:{to_atomic(fake_balance)}:{salt}".encode()).hexdigest()
+        forged_leaf = hashlib.sha256(f"{user_id}:{currency}:{to_atomic(fake_balance, currency)}:{salt}".encode()).hexdigest()
         idx = rr["_leaves"].index(rr["_index"][(user_id, currency)][0])
         path = rr["_path"](rr["_leaves"], idx)
         return rr["_verify"](forged_leaf, path, rr["root"])

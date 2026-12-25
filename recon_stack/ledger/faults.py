@@ -147,7 +147,7 @@ def fault_3_reorg(ledger: Ledger, ex: Exchange, ctx: dict) -> FaultResult:
     ) is not None
     passed = before - after == to_atomic("1200") and reversed_ok and bool(out["ticket_id"])
     return FaultResult(3, "reorg_rollback", "deposit reorged after being credited", passed,
-                       {"balance_before": from_atomic(before), "balance_after": from_atomic(after),
+                       {"balance_before": from_atomic(before, "USDT"), "balance_after": from_atomic(after, "USDT"),
                         "reversal_journal": out["reversal_journal_id"], "ticket": out["ticket_id"]})
 
 
@@ -156,7 +156,7 @@ def fault_4_withdrawal_not_booked(ledger: Ledger, ex: Exchange, ctx: dict) -> Fa
     wid = new_id("wd")
     tx_hash = "0xLEAKED"
     amt = to_atomic("250")
-    with ledger.conn:
+    with ledger.tx():
         ledger.conn.execute(
             "INSERT INTO withdrawal(id, user_id, currency, amount, addr, state, tx_hash, retries, idem_key,"
             " created_at, history) VALUES (?,?,?,?,?,'broadcast',?,0,?,?,?)",
@@ -184,7 +184,7 @@ def fault_4_withdrawal_not_booked(ledger: Ledger, ex: Exchange, ctx: dict) -> Fa
             ],
             actor="recon_operator",
         )
-        with ledger.conn:
+        with ledger.tx():
             ledger.conn.execute("UPDATE withdrawal SET state='settled' WHERE id = ?", (wid,))
             ledger.conn.execute(
                 "UPDATE diff_ticket SET state='approved', fix_journal_id=?, reviewer='recon_operator',"
@@ -207,7 +207,7 @@ def fault_5_dangling_hold(ledger: Ledger, ex: Exchange, ctx: dict) -> FaultResul
     before = ledger.balance(acc)
     old = (datetime.now(timezone.utc) - timedelta(hours=2)).replace(microsecond=0).isoformat()
     hid = new_id("hold")
-    with ledger.conn:
+    with ledger.tx():
         ledger.conn.execute(
             "INSERT INTO hold(id, account_id, amount, currency, biz_id, state, created_at, updated_at)"
             " VALUES (?,?,?,?,?,'held',?,?)",
@@ -220,15 +220,15 @@ def fault_5_dangling_hold(ledger: Ledger, ex: Exchange, ctx: dict) -> FaultResul
     after = ledger.balance(acc)
     passed = frozen_now == to_atomic("300") and after["frozen"] == before["frozen"] and bool(healed)
     return FaultResult(5, "dangling_hold", "hold with no matching trade, 2h old", passed,
-                       {"frozen_while_stuck": from_atomic(frozen_now), "frozen_after_sweep": from_atomic(after["frozen"]),
+                       {"frozen_while_stuck": from_atomic(frozen_now, "USDT"), "frozen_after_sweep": from_atomic(after["frozen"], "USDT"),
                         "swept": healed, "available_restored": after["available"] == before["available"]})
 
 
 def fault_6_fee_dust(ledger: Ledger, ex: Exchange, ctx: dict) -> FaultResult:
     """One atomic unit of fee rounding, booked as a normal trade journal."""
     trade = ledger.one("SELECT * FROM trade LIMIT 1")
-    quote = trade["symbol"].split("/")[1]
-    gross = notional(trade["price"], trade["qty"])
+    _, quote = trade["symbol"].split("/")
+    gross = notional(trade["price"], trade["qty"], trade["symbol"].split("/")[0])
     fee = trade["fee_atomic"] - 1  # 1 atomic too little
     tid = new_id("trd")
     jid, _ = ledger.post(
@@ -244,7 +244,7 @@ def fault_6_fee_dust(ledger: Ledger, ex: Exchange, ctx: dict) -> FaultResult:
              "currency": "BTC"},
         ],
     )
-    with ledger.conn:
+    with ledger.tx():
         ledger.conn.execute(
             "INSERT INTO trade(id, symbol, buy_order, sell_order, buyer_id, seller_id, price, qty, fee_atomic,"
             " journal_id, ts) VALUES (?,?,?,?,?,?,?,?,?,?,?)",
@@ -273,8 +273,8 @@ def fault_7_config_drift(ledger: Ledger, ex: Exchange, ctx: dict) -> FaultResult
     new_rate = 25
     ledger.set_config("fee_rate_bps", 2, new_rate, "2026-01-01T00:00:00+00:00")
     trade = ledger.one("SELECT * FROM trade LIMIT 1")
-    quote = trade["symbol"].split("/")[1]
-    gross = notional(trade["price"], trade["qty"])
+    _, quote = trade["symbol"].split("/")
+    gross = notional(trade["price"], trade["qty"], trade["symbol"].split("/")[0])
     booked_fee = gross * old_rate // 10000  # computed with the previous config
     tid = new_id("trd")
     jid, _ = ledger.post(
@@ -290,7 +290,7 @@ def fault_7_config_drift(ledger: Ledger, ex: Exchange, ctx: dict) -> FaultResult
              "currency": "BTC"},
         ],
     )
-    with ledger.conn:
+    with ledger.tx():
         ledger.conn.execute(
             "INSERT INTO trade(id, symbol, buy_order, sell_order, buyer_id, seller_id, price, qty, fee_atomic,"
             " journal_id, ts) VALUES (?,?,?,?,?,?,?,?,?,?,?)",

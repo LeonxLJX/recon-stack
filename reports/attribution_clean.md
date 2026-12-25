@@ -1,4 +1,4 @@
-# Run run_d98d0488a73abd37 — recon attribution agent, clean 8-class set, n=160
+# Run run_ce37a7998a9ad458 — recon attribution agent, clean 8-class set, n=160
 
 ## Headline
 
@@ -11,7 +11,7 @@
 | abstain precision | n/a | – | share of abstentions that were actually wrong |
 | requires-approval rate | 75.0% | – | verdict needs a human signature |
 | avg steps / diff | 2.50 | – | tool calls per diff |
-| avg tokens / diff | 225 | – | estimated (chars/4) |
+| avg tokens / diff | 226 | – | estimated (chars/4) |
 | cost / diff | $0.000135 | – | budget gate is $0.02 |
 
 ## Per class

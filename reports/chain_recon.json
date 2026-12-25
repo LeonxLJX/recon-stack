@@ -1,0 +1,75 @@
+{
+  "mode": "fixture",
+  "chain_source": "fixture (https://blockstream.info/api fetched 2026-12-25T17:16:09Z)",
+  "api_calls": [
+    "fixture:9a90ce7a3af9bad79ffa5c12d4aad401aaa6fa7550e5d18b66657714ad40d6d0.json"
+  ],
+  "tx": {
+    "txid": "9a90ce7a3af9bad79ffa5c12d4aad401aaa6fa7550e5d18b66657714ad40d6d0",
+    "block_height": 980575,
+    "confirmations": 1004,
+    "outputs": [
+      {
+        "vout": 0,
+        "address": "34xp4vRoCGJym3xR7yCVPFHoCNxv4Twseo",
+        "value_sat": 3000
+      }
+    ],
+    "fee_sat": 641,
+    "size": 193,
+    "source": "fixture (https://blockstream.info/api fetched 2026-12-25T17:16:09Z)"
+  },
+  "ingested": {
+    "chain_tx_id": "ctx_6e5d6c8ebff67074",
+    "tx_hash": "9a90ce7a3af9bad79ffa5c12d4aad401aaa6fa7550e5d18b66657714ad40d6d0",
+    "vout": 0,
+    "address": "34xp4vRoCGJym3xR7yCVPFHoCNxv4Twseo",
+    "amount_sat": 3000,
+    "confirmations": 1004,
+    "block_height": 980575,
+    "status": "confirmed",
+    "credited": {
+      "journal_id": "jrnl_0da401087c968da8",
+      "created": true
+    },
+    "source": "fixture (https://blockstream.info/api fetched 2026-12-25T17:16:09Z)"
+  },
+  "l2_after_ingest": [],
+  "balance_after_ingest": "0.00003000",
+  "rewind_to_tip": {
+    "tip": 980574,
+    "checked": 1,
+    "reorged": 1,
+    "credited": 0,
+    "events": [
+      {
+        "tx_hash": "9a90ce7a3af9bad79ffa5c12d4aad401aaa6fa7550e5d18b66657714ad40d6d0",
+        "event": "reorg_detected",
+        "tip": 980574,
+        "block_height": 980575,
+        "reversal_journal": "jrnl_6b889b2535fd8a08",
+        "ticket": "tkt_93e60b52162ce2a0"
+      }
+    ]
+  },
+  "l2_after_reorg": [],
+  "balance_after_reorg": "0.00000000",
+  "tickets": [
+    {
+      "id": "tkt_93e60b52162ce2a0",
+      "kind": "reorg_not_reverted",
+      "state": "auto_resolved",
+      "root_cause": "reorg_rollback"
+    }
+  ],
+  "ledger_balanced": true,
+  "audit_chain_ok": true,
+  "honest_scope": "chain side is real data from blockstream.info; the deposit record and the user balance are created here. This proves the adapter, the confirmation math and the reorg path, not that a real exchange book was reconciled.",
+  "env": {
+    "python": "3.13.16",
+    "platform": "Windows-11-10.0.26120-SP0",
+    "machine": "AMD64",
+    "git_commit": "f884ae7",
+    "cwd_timestamp": "2026-12-25T17:22:05+00:00"
+  }
+}

@@ -4,13 +4,22 @@ from __future__ import annotations
 
 import os
 import sqlite3
+import time
+from contextlib import contextmanager
 from pathlib import Path
 
-from ..common import UNIT, chain_hash, digest, from_atomic, new_id, now_iso, to_atomic
+from ..common import chain_hash, digest, from_atomic, new_id, notional, now_iso, to_atomic
+from ..ops import metrics
 
 SCHEMA_PATH = Path(__file__).with_name("schema.sql")
 
 DIRECTIONS = ("D", "C")
+
+# How long a writer waits for the write lock before giving up, and how many times
+# the application retries on top of that. SQLite serialises writers; a ledger has
+# no business being surprised by that.
+BUSY_TIMEOUT_MS = 5000
+LOCK_RETRIES = 6
 
 
 class LedgerError(Exception):
@@ -24,21 +33,73 @@ class UnbalancedJournal(LedgerError):
 class Ledger:
     """Thin, explicit wrapper over SQLite. One writer, many readers."""
 
-    def __init__(self, path: str = ":memory:"):
+    def __init__(self, path: str = ":memory:", busy_timeout_ms: int = BUSY_TIMEOUT_MS):
         self.path = path
         if path != ":memory:":
             os.makedirs(os.path.dirname(os.path.abspath(path)) or ".", exist_ok=True)
-        self.conn = sqlite3.connect(path, isolation_level=None)
+        self.conn = sqlite3.connect(path, isolation_level=None, timeout=busy_timeout_ms / 1000.0)
         self.conn.row_factory = sqlite3.Row
         self.conn.execute("PRAGMA foreign_keys = ON")
-        self.conn.execute("PRAGMA journal_mode = WAL" if path != ":memory:" else "PRAGMA journal_mode = MEMORY")
+        self.conn.execute(f"PRAGMA busy_timeout = {int(busy_timeout_ms)}")
+        if path != ":memory:":
+            # WAL: readers never block the writer; synchronous=FULL: a committed
+            # journal survives a hard kill, not just a clean shutdown.
+            self.conn.execute("PRAGMA journal_mode = WAL")
+            self.conn.execute("PRAGMA synchronous = FULL")
+        else:
+            self.conn.execute("PRAGMA journal_mode = MEMORY")
         self.conn.executescript(SCHEMA_PATH.read_text(encoding="utf-8"))
-        with self.conn:
+        with self.tx():
             self.conn.execute("INSERT OR IGNORE INTO meta(key, value) VALUES ('entry_seq', '0')")
 
     # ------------------------------------------------------------------ helpers
     def close(self) -> None:
         self.conn.close()
+
+    def _retry(self, fn):
+        """Retry on SQLite lock contention. The barrier is real; make waiting explicit."""
+        last: Exception | None = None
+        for attempt in range(LOCK_RETRIES):
+            try:
+                return fn()
+            except sqlite3.OperationalError as exc:
+                msg = str(exc).lower()
+                if "locked" not in msg and "busy" not in msg:
+                    raise
+                last = exc
+                time.sleep(0.02 * (2**attempt))
+        raise last  # type: ignore[misc]
+
+    @contextmanager
+    def tx(self):
+        """Write transaction. Nested calls join the outer one instead of committing it."""
+        started = not self.conn.in_transaction
+        if started:
+            self._retry(lambda: self.conn.execute("BEGIN IMMEDIATE"))
+        try:
+            yield self.conn
+        except BaseException:
+            if started and self.conn.in_transaction:
+                self.conn.execute("ROLLBACK")
+            raise
+        else:
+            if started and self.conn.in_transaction:
+                self._retry(lambda: self.conn.execute("COMMIT"))
+
+    def check_integrity(self) -> dict:
+        """Durability check: physical integrity, foreign keys, and the seq counter."""
+        integrity = self.conn.execute("PRAGMA integrity_check").fetchone()[0]
+        fk = list(self.conn.execute("PRAGMA foreign_key_check"))
+        max_seq = int(self.scalar("SELECT COALESCE(MAX(seq),0) FROM entry", default=0))
+        counter = self.entry_seq()
+        return {
+            "integrity": integrity,
+            "foreign_key_violations": len(fk),
+            "entry_max_seq": max_seq,
+            "entry_seq_counter": counter,
+            "counter_ahead_of_data": counter >= max_seq,
+            "ok": integrity == "ok" and not fk and counter >= max_seq,
+        }
 
     def q(self, sql: str, params: tuple = ()) -> list[sqlite3.Row]:
         return list(self.conn.execute(sql, params))
@@ -62,7 +123,7 @@ class Ledger:
         if existing:
             return existing["id"]
         acc = new_id("acc")
-        with self.conn:
+        with self.tx():
             self.conn.execute(
                 "INSERT INTO account(id, user_id, currency, type, created_at) VALUES (?,?,?,?,?)",
                 (acc, user_id, currency, type_, now_iso()),
@@ -121,11 +182,10 @@ class Ledger:
             )
         ts = ts or now_iso()
         jid = new_id("jrnl")
-        self.conn.execute("BEGIN IMMEDIATE")
-        try:
+        started = time.perf_counter()
+        with self.tx():
             row = self.conn.execute("SELECT id FROM journal WHERE idem_key = ?", (idem_key,)).fetchone()
             if row:
-                self.conn.execute("COMMIT")
                 return row["id"], False
             self.conn.execute(
                 "INSERT INTO journal(id, biz_type, biz_id, idem_key, status, created_at) VALUES (?,?,?,?,'sealed',?)",
@@ -140,13 +200,14 @@ class Ledger:
                     (new_id("ent"), jid, ln["account"], ln["direction"], int(ln["amount"]), ln["currency"], seq),
                 )
             self.conn.execute("UPDATE meta SET value = ? WHERE key='entry_seq'", (str(seq),))
-            self.conn.execute("COMMIT")
-        except Exception:
-            self.conn.execute("ROLLBACK")
-            raise
-        for acc in {ln["account"] for ln in lines}:
-            self._refresh_view(acc)
+            # projection and entries commit together: a crash can never leave a
+            # journal on disk with a stale balance view next to it
+            for acc in {ln["account"] for ln in lines}:
+                self._refresh_view(acc)
         self.audit(actor, "journal.post", jid, {"biz_type": biz_type, "biz_id": biz_id, "lines": lines})
+        metrics.observe("ledger_post_seconds", time.perf_counter() - started, biz_type=biz_type)
+        metrics.inc("ledger_journal_posted_total", biz_type=biz_type)
+        metrics.inc("ledger_entry_posted_total", len(lines))
         return jid, True
 
     def verify_balanced(self) -> list[dict]:
@@ -178,7 +239,7 @@ class Ledger:
             raise LedgerError("hold amount must be > 0")
         hid = new_id("hold")
         ts = now_iso()
-        with self.conn:
+        with self.tx():
             self.conn.execute(
                 "INSERT INTO hold(id, account_id, amount, currency, biz_id, state, created_at, updated_at)"
                 " VALUES (?,?,?,?,?,'held',?,?)",
@@ -193,7 +254,7 @@ class Ledger:
             raise LedgerError(f"no hold {hold_id}")
         if row["state"] != "held":
             return row  # idempotent: closing twice is a no-op
-        with self.conn:
+        with self.tx():
             self.conn.execute("UPDATE hold SET state = ?, updated_at = ? WHERE id = ?", (state, now_iso(), hold_id))
         self._refresh_view(row["account_id"])
         return self.one("SELECT * FROM hold WHERE id = ?", (hold_id,))
@@ -234,7 +295,7 @@ class Ledger:
     def _refresh_view(self, account_id: str) -> None:
         net = self._net(account_id)
         frozen = self._frozen(account_id)
-        with self.conn:
+        with self.tx():
             row = self.one("SELECT version FROM balance_view WHERE account_id = ?", (account_id,))
             version = (row["version"] + 1) if row else 1
             self.conn.execute(
@@ -247,7 +308,7 @@ class Ledger:
     def rebuild_view(self) -> int:
         """Recompute the projection from entries + holds. Never reads the old view."""
         accounts = [r["id"] for r in self.q("SELECT id FROM account")]
-        with self.conn:
+        with self.tx():
             self.conn.execute("DELETE FROM balance_view")
         for acc in accounts:
             self._refresh_view(acc)
@@ -257,16 +318,21 @@ class Ledger:
         return {r["account_id"]: dict(r) for r in self.q("SELECT * FROM balance_view")}
 
     def balance(self, account_id: str) -> dict:
-        row = self.one("SELECT * FROM balance_view WHERE account_id = ?", (account_id,))
+        row = self.one(
+            "SELECT v.*, a.currency FROM balance_view v JOIN account a ON a.id = v.account_id WHERE v.account_id = ?",
+            (account_id,),
+        )
         if not row:
             raise LedgerError(f"no view for account {account_id}")
+        ccy = row["currency"]
         return {
             "account_id": account_id,
+            "currency": ccy,
             "net": row["net"],
             "frozen": row["frozen"],
             "available": row["available"],
-            "net_human": from_atomic(row["net"]),
-            "available_human": from_atomic(row["available"]),
+            "net_human": from_atomic(row["net"], ccy),
+            "available_human": from_atomic(row["available"], ccy),
         }
 
     def user_balance(self, user_id: str, currency: str) -> dict:
@@ -277,7 +343,7 @@ class Ledger:
         prev = self.scalar("SELECT hash FROM audit_log ORDER BY seq DESC LIMIT 1", default="")
         payload_digest = digest(payload)
         h = chain_hash(prev, {"actor": actor, "action": action, "target": target, "payload_digest": payload_digest})
-        with self.conn:
+        with self.tx():
             self.conn.execute(
                 "INSERT INTO audit_log(actor, action, target, payload_digest, prev_hash, hash, ts)"
                 " VALUES (?,?,?,?,?,?,?)",
@@ -308,7 +374,7 @@ class Ledger:
     def set_config(self, name: str, version: int, value, effective_from: str) -> None:
         import json
 
-        with self.conn:
+        with self.tx():
             self.conn.execute(
                 "INSERT OR REPLACE INTO config_version(id, name, version, value, effective_from) VALUES (?,?,?,?,?)",
                 (new_id("cfg"), name, version, json.dumps(value), effective_from),
@@ -331,4 +397,4 @@ class Ledger:
         return json.loads(row["value"]) if row else None
 
 
-__all__ = ["Ledger", "LedgerError", "UnbalancedJournal", "to_atomic", "from_atomic", "UNIT"]
+__all__ = ["Ledger", "LedgerError", "UnbalancedJournal", "to_atomic", "from_atomic", "notional"]

@@ -17,8 +17,10 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from recon_stack.evals import harness  # noqa: E402
 from recon_stack.evals.report import report_attribution, report_extraction  # noqa: E402
+from recon_stack.ledger.durability import run_durability_checks  # noqa: E402
 from recon_stack.ledger.faults import build_base, run_all  # noqa: E402
 from recon_stack.ledger.recon import Reconciler  # noqa: E402
+from recon_stack.ops import metrics  # noqa: E402
 
 REPORTS = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "reports")
 
@@ -81,6 +83,27 @@ def main() -> int:
     write("gate.json", json.dumps(gate, ensure_ascii=False, indent=2))
     print("  " + ("PASS" if gate["pass"] else "FAIL") + f" {json.dumps(gate['checks'], ensure_ascii=False)}")
 
+    print("[C] durability: 6 concurrent processes + hard kill inside a transaction")
+    dur = run_durability_checks(workers=6)
+    write("durability.json", json.dumps(dur, ensure_ascii=False, indent=2))
+    print(f"  deposit credited {dur['concurrent_credit']['journals_for_deposit']}x by 6 pollers, "
+          f"trades {dur['concurrent_match']['trades']} by 6 matchers, "
+          f"ghost entry survived kill: {dur['crash_mid_transaction']['ghost_entry_survived']}")
+
+    print("[C] real chain: blockstream fixture -> ledger -> reorg rollback")
+    import subprocess
+
+    chain_proc = subprocess.run([sys.executable, os.path.join(os.path.dirname(REPORTS), "scripts", "chain_check.py")],
+                                capture_output=True, text=True, encoding="utf-8")
+    chain_ok = chain_proc.returncode == 0
+    for line in (chain_proc.stdout or "").strip().splitlines():
+        print("  " + line)
+    if not chain_ok:
+        print("  chain check failed:", (chain_proc.stderr or "").strip()[-400:])
+
+    write("metrics.txt", metrics.render())
+    write("metrics.json", json.dumps(metrics.snapshot(), ensure_ascii=False, indent=2))
+
     print("\nSummary")
     print(f"  faults harness        {faults['faults_passed']}/{faults['faults_total']}")
     print(f"  recon diffs on clean  {len(recon['diffs'])}")
@@ -88,6 +111,8 @@ def main() -> int:
     print(f"  attribution (stress)  {stress['accuracy']:.1%}  abstain {stress['abstain_rate']:.1%}")
     print(f"  extraction v1 → v2    {v1['metrics']['doc_pass_rate']:.1%} → {v2['metrics']['doc_pass_rate']:.1%}")
     print(f"  CI gate               {'PASS' if gate['pass'] else 'FAIL'}")
+    print(f"  durability            {'PASS' if dur['all_passed'] else 'FAIL'}")
+    print(f"  real chain check      {'PASS' if chain_ok else 'FAIL'}")
     return 0
 
 

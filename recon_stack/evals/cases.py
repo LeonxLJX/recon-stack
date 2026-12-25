@@ -38,7 +38,7 @@ def _fresh(seed: int) -> tuple[Ledger, Exchange, dict]:
 def _trade_like(ledger: Ledger, ex: Exchange, ctx: dict, fee_override: int | None) -> str:
     trade = ledger.one("SELECT * FROM trade LIMIT 1")
     quote = trade["symbol"].split("/")[1]
-    gross = notional(trade["price"], trade["qty"])
+    gross = notional(trade["price"], trade["qty"], trade["symbol"].split("/")[0])
     fee = trade["fee_atomic"] + (fee_override or 0)
     tid = new_id("trd")
     jid, _ = ledger.post(
@@ -83,14 +83,14 @@ def build_case(kind: str, idx: int) -> dict:
         old_rate, new_rate = 10, rnd.choice([25, 30, 40])
         ledger.set_config("fee_rate_bps", 2, new_rate, "2026-01-01T00:00:00+00:00")
         trade = ledger.one("SELECT * FROM trade LIMIT 1")
-        gross = notional(trade["price"], trade["qty"])
+        gross = notional(trade["price"], trade["qty"], trade["symbol"].split("/")[0])
         booked_fee = gross * old_rate // 10000
         tid = _trade_like(ledger, ex, ctx, fee_override=booked_fee - trade["fee_atomic"])
         target = next(d for d in rec.recon_l1() if d.internal_ref == tid and d.kind == "amount_mismatch")
 
     elif kind == "duplicate_entry":
         trade = ledger.one("SELECT * FROM trade LIMIT 1")
-        gross = notional(trade["price"], trade["qty"])
+        gross = notional(trade["price"], trade["qty"], trade["symbol"].split("/")[0])
         fee = trade["fee_atomic"]
         jid2, _ = ledger.post(
             "trade", trade["id"], f"trade:{trade['id']}:dup",
