@@ -4,8 +4,8 @@
     "digest_equal": true
   },
   "during": {
-    "tail_samples": 8,
-    "max_lag_seen": 10,
+    "tail_samples": 9,
+    "max_lag_seen": 12,
     "primary_exit_code": 9
   },
   "failover": {

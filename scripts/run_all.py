@@ -15,6 +15,9 @@ import sys
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
+if hasattr(sys.stdout, "reconfigure"):
+    sys.stdout.reconfigure(encoding="utf-8", errors="replace")
+
 from recon_stack.evals import harness  # noqa: E402
 from recon_stack.evals.report import report_attribution, report_extraction  # noqa: E402
 from recon_stack.ledger.durability import run_durability_checks  # noqa: E402
@@ -94,7 +97,7 @@ def main() -> int:
     import subprocess
 
     chain_proc = subprocess.run([sys.executable, os.path.join(os.path.dirname(REPORTS), "scripts", "chain_check.py")],
-                                capture_output=True, text=True, encoding="utf-8")
+                                capture_output=True, text=True, encoding="utf-8", errors="replace")
     chain_ok = chain_proc.returncode == 0
     for line in (chain_proc.stdout or "").strip().splitlines():
         print("  " + line)

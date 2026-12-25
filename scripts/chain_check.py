@@ -26,6 +26,9 @@ import sys
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
+if hasattr(sys.stdout, "reconfigure"):
+    sys.stdout.reconfigure(encoding="utf-8", errors="replace")
+
 from recon_stack.chain import BlockstreamClient, ingest_deposit, refresh_from_chain  # noqa: E402
 from recon_stack.chain.blockstream import ChainUnavailable  # noqa: E402
 from recon_stack.chain.providers import ChainConsensus, default_providers  # noqa: E402

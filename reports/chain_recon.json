@@ -24,7 +24,7 @@
     "source": "fixture (https://blockstream.info/api fetched 2026-12-25T17:16:09Z)"
   },
   "ingested": {
-    "chain_tx_id": "ctx_ab8cbfbff49aa4a7",
+    "chain_tx_id": "ctx_56aabc220ca7f6ab",
     "tx_hash": "9a90ce7a3af9bad79ffa5c12d4aad401aaa6fa7550e5d18b66657714ad40d6d0",
     "vout": 0,
     "address": "34xp4vRoCGJym3xR7yCVPFHoCNxv4Twseo",
@@ -34,7 +34,7 @@
     "block_hash": "000000000000000000002310a4a82122db275b88189fc354141ef8972e34cd7c",
     "status": "confirmed",
     "credited": {
-      "journal_id": "jrnl_e33a9d50e51d550c",
+      "journal_id": "jrnl_3c26504337f0ffd2",
       "created": true
     },
     "source": "fixture (https://blockstream.info/api fetched 2026-12-25T17:16:09Z)"
@@ -57,8 +57,8 @@
         "tip": 980575,
         "block_height": 980575,
         "same_height": true,
-        "reversal_journal": "jrnl_73c6bc3773daaa76",
-        "ticket": "tkt_a16edc230484c754"
+        "reversal_journal": "jrnl_f1b3612c6817c1bb",
+        "ticket": "tkt_169a348332282060"
       }
     ],
     "l2_diffs": [],
@@ -72,7 +72,7 @@
   },
   "tickets": [
     {
-      "id": "tkt_a16edc230484c754",
+      "id": "tkt_169a348332282060",
       "kind": "reorg_not_reverted",
       "state": "auto_resolved",
       "root_cause": "reorg_rollback"
@@ -85,7 +85,7 @@
     "python": "3.13.16",
     "platform": "Windows-11-10.0.26120-SP0",
     "machine": "AMD64",
-    "git_commit": "34c4a06",
-    "cwd_timestamp": "2026-12-25T17:39:19+00:00"
+    "git_commit": "1e5480a",
+    "cwd_timestamp": "2026-12-25T17:47:40+00:00"
   }
 }
