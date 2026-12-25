@@ -22,7 +22,17 @@ jobs:
           python-version: ${{ matrix.python }}
 
       - name: Unit + integration tests
-        run: python -m unittest discover -s tests -v
+        run: python -m unittest discover -s tests -v 2>&1 | tee unittest.log
+
+      - name: Show failures as annotations (log blobs are often unreachable)
+        if: failure()
+        shell: bash
+        run: |
+          grep -E '^(FAIL|ERROR):' unittest.log | head -20 | while read -r line; do
+            echo "::error title=test failure::$line"
+          done
+          tail -40 unittest.log
+
 
       - name: Reproduce every reported number (offline fixtures only)
         run: python scripts/run_all.py
